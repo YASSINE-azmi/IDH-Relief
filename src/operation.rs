@@ -1,0 +1,116 @@
+//! The operation folder: one deployment's settings, keys and cards.
+//!
+//! ```text
+//! operation.json   name, issuer label, public key, creation time
+//! private.key      the secret key, encrypted with the passphrase
+//! cards/           sealed scanned cards
+//! issued/          ids and issue times of cards made here (nothing personal)
+//! ```
+
+use crate::{Error, Result};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+const SETTINGS_FILE: &str = "operation.json";
+
+/// Settings stored in `operation.json`. None of them is personal data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Settings {
+    /// The operation's name, such as "Flood response 2026".
+    pub name: String,
+    /// Printed on every card made here: the team, clinic or shelter.
+    pub issuer: String,
+    /// The public key cards are sealed to, base64, once keys exist.
+    pub public_key_b64: Option<String>,
+    /// When the operation was created, in Unix seconds.
+    pub created_unix: i64,
+}
+
+/// An operation folder on disk.
+#[derive(Debug, Clone)]
+pub struct Operation {
+    /// The folder.
+    pub root: PathBuf,
+    /// Its settings.
+    pub settings: Settings,
+}
+
+impl Operation {
+    /// Creates an operation in `root` (made if missing), with its `cards/` and
+    /// `issued/` folders.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`] if `root` already holds an operation, or
+    /// [`Error::Io`] if the folder can't be written.
+    pub fn create(root: &Path, name: &str, issuer: &str) -> Result<Self> {
+        if root.join(SETTINGS_FILE).exists() {
+            return Err(Error::InvalidInput(format!(
+                "{} already holds an operation",
+                root.display()
+            )));
+        }
+        std::fs::create_dir_all(root.join("cards"))?;
+        std::fs::create_dir_all(root.join("issued"))?;
+        let created_unix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs().try_into().unwrap_or(i64::MAX));
+        let op = Self {
+            root: root.to_path_buf(),
+            settings: Settings {
+                name: name.into(),
+                issuer: issuer.into(),
+                public_key_b64: None,
+                created_unix,
+            },
+        };
+        op.save()?;
+        Ok(op)
+    }
+
+    /// Opens the operation in `root`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] if `root` holds no operation, [`Error::InvalidInput`]
+    /// if `operation.json` can't be parsed, or [`Error::Io`].
+    pub fn open(root: &Path) -> Result<Self> {
+        let path = root.join(SETTINGS_FILE);
+        let text = match std::fs::read_to_string(&path) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Err(Error::NotFound(format!(
+                    "no operation in {}",
+                    root.display()
+                )));
+            }
+            Err(e) => return Err(e.into()),
+        };
+        let settings = serde_json::from_str(&text)
+            .map_err(|e| Error::InvalidInput(format!("{}: {e}", path.display())))?;
+        Ok(Self {
+            root: root.to_path_buf(),
+            settings,
+        })
+    }
+
+    /// Writes `operation.json`. The file is replaced in one step, so a crash
+    /// never leaves half a file.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] if the file can't be written.
+    pub fn save(&self) -> Result<()> {
+        let json = serde_json::to_string_pretty(&self.settings)
+            .map_err(|e| Error::InvalidInput(e.to_string()))?;
+        write_atomic(&self.root.join(SETTINGS_FILE), json.as_bytes())
+    }
+}
+
+/// Writes `data` to a temporary file beside `path`, then renames it over `path`.
+pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, data)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}

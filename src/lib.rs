@@ -11,6 +11,8 @@
 
 pub mod cli;
 mod error;
+pub mod operation;
+pub mod server;
 
 pub use error::{Error, Result};
 
@@ -21,7 +23,12 @@ pub use error::{Error, Result};
 /// Whatever the command fails with; see [`Error`].
 pub fn run(args: cli::Args) -> Result<()> {
     match args.command {
-        None | Some(cli::Command::Serve { .. }) => Err(not_yet()),
+        None => serve(".".as_ref(), 7878, true),
+        Some(cli::Command::Serve {
+            operation,
+            port,
+            no_browser,
+        }) => serve(&operation, port, !no_browser),
         Some(
             cli::Command::Keygen { .. }
             | cli::Command::MakeCard { .. }
@@ -30,6 +37,22 @@ pub fn run(args: cli::Args) -> Result<()> {
             | cli::Command::Lab { .. },
         ) => Err(not_yet()),
     }
+}
+
+/// Opens the operation in `folder`, creating it there if it doesn't exist,
+/// and serves it until the process stops.
+fn serve(folder: &std::path::Path, port: u16, open_browser: bool) -> Result<()> {
+    let op = match operation::Operation::open(folder) {
+        Err(Error::NotFound(_)) => {
+            let name = std::fs::canonicalize(folder)
+                .ok()
+                .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+                .unwrap_or_else(|| "Operation".into());
+            operation::Operation::create(folder, &name, "")?
+        }
+        other => other?,
+    };
+    tokio::runtime::Runtime::new()?.block_on(server::serve(op, port, open_browser))
 }
 
 fn not_yet() -> Error {

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IDH Relief Cards</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>IDH Relief Cards</h1>
+    <p id="conn" class="status" role="status">Connecting…</p>
+  </header>
+  <main class="tabs">
+    <div role="tablist" aria-label="Sections">
+      <button type="button" role="tab" id="tab-operation" aria-selected="true">Operation</button>
+      <button type="button" role="tab" id="tab-cards" aria-selected="false" tabindex="-1">Cards</button>
+      <button type="button" role="tab" id="tab-scan" aria-selected="false" tabindex="-1">Scan</button>
+      <button type="button" role="tab" id="tab-lab" aria-selected="false" tabindex="-1">Lab</button>
+    </div>
+    <section role="tabpanel" aria-labelledby="tab-operation" id="panel-operation">
+      <div class="card"><h2>Operation</h2><p id="op-summary" class="hint">Loading…</p></div>
+    </section>
+    <section role="tabpanel" aria-labelledby="tab-cards" id="panel-cards" hidden>
+      <div class="card"><h2>Cards</h2><p class="hint">Make person and household cards here.</p></div>
+    </section>
+    <section role="tabpanel" aria-labelledby="tab-scan" id="panel-scan" hidden>
+      <div class="card"><h2>Scan</h2><p class="hint">Read cards from photos or the webcam here.</p></div>
+    </section>
+    <section role="tabpanel" aria-labelledby="tab-lab" id="panel-lab" hidden>
+      <div class="card"><h2>Lab</h2><p class="hint">Test how much damage a code survives here.</p></div>
+    </section>
+  </main>
+</body>
+</html>

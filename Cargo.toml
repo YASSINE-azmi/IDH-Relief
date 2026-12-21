@@ -18,8 +18,19 @@ parallel = ["dep:rayon"]
 idh-smc = { path = "../IDH-SMC", features = ["simulate"] }
 clap = { version = "4.6", features = ["derive"] }
 rayon = { version = "1.12", optional = true }
+axum = "0.8.9"
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "net", "macros"] }
+rust-embed = "8.14.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+base64 = "0.23.1"
+getrandom = "0.4.4"
 
 [lints.clippy]
 missing_errors_doc = "warn"
 missing_panics_doc = "warn"
 doc_markdown = "warn"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+tower = { version = "0.5.3", features = ["util"] }
