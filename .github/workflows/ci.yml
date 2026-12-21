@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  gates:
+    name: Gates (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: IDH-Relief
+      # The app depends on the crate by path until idh-smc is published (docs/DECISIONS.md D1).
+      - uses: actions/checkout@v5
+        with:
+          repository: YASSINE-azmi/IDH-SMC
+          path: IDH-SMC
+          token: ${{ secrets.IDH_SMC_TOKEN || github.token }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: Format
+        working-directory: IDH-Relief
+        run: cargo fmt --all --check
+      - name: Clippy
+        working-directory: IDH-Relief
+        run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: Test
+        working-directory: IDH-Relief
+        run: cargo test --all-features
+      - name: Docs
+        working-directory: IDH-Relief
+        run: cargo doc --no-deps --all-features
+        env:
+          RUSTDOCFLAGS: -D warnings

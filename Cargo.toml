@@ -1,0 +1,25 @@
+[package]
+name = "idh-relief"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+description = "IDH Relief Cards: encrypted, print-ready field cards with an exact image, read back offline from a photo."
+repository = "https://github.com/YASSINE-azmi/IDH-Relief"
+readme = "README.md"
+publish = false
+
+[features]
+default = ["parallel"]
+# Parallel batch photo decoding and lab sweeps.
+parallel = ["dep:rayon"]
+
+[dependencies]
+idh-smc = { path = "../IDH-SMC", features = ["simulate"] }
+clap = { version = "4.6", features = ["derive"] }
+rayon = { version = "1.12", optional = true }
+
+[lints.clippy]
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
+doc_markdown = "warn"
