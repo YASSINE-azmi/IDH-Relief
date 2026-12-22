@@ -38,7 +38,7 @@ To read cards on a second laptop, copy the whole operation folder there.
 On the **Cards** tab, choose the kind of card, fill it in, and select **Make card**.
 
 - **Person** cards carry identity, medical and triage details and one image, either a portrait or a medical image.
-- **Household** cards carry a location, the members, injuries and needs, and can also carry one image. Write one member per line, as `Omar, 8, Child`. Age and group can be left out. If you don't give a group, the form stores a person or member under 18 as a child and anyone else as an adult.
+- **Household** cards carry a location, the members, injuries and needs, and can also carry one image. Select **Add member** for each person; the age can be left out. If you don't choose a group, the form stores a person or member under 18 as a child and anyone else as an adult.
 
 | Tier | Image | Read with |
 |---|---|---|
@@ -64,7 +64,7 @@ A card can't be updated. Make a new one, then collect and destroy the old card: 
 
 On the **Scan** tab, either:
 
-- **Upload photos.** You can choose several JPEG or PNG files at once, up to 63 MB together. iPhones may save HEIC photos, which can't be read: set the camera to "Most Compatible", or convert them to JPEG. Photos that give no card are listed under **Photos to check** with the reason. Hold the phone above the card so the whole code and its white border fill most of the picture, in focus, without glare. Moderate tilt and some dirt or damage are fine.
+- **Upload photos.** You can choose several JPEG or PNG files at once, up to 63 MB together and 8,192 pixels per side. iPhones may save HEIC photos, which can't be read: set the camera to "Most Compatible", or convert them to JPEG. Photos that give no card are listed under **Photos to check** with the reason. Hold the phone above the card so the whole code and its white border fill most of the picture, in focus, without glare. Moderate tilt and some dirt or damage are fine.
 - **Start camera.** Hold a Standard card still in front of an autofocus webcam until the code is found. If there is no camera, upload a photo instead.
 
 The scanned cards are stored sealed, even while the keys are locked. Unlock the keys to read them:
@@ -88,7 +88,7 @@ The **Lab** tab shows how much damage a code survives. Enter a text or an image,
 | `idh-relief keygen --operation <folder>` | create the keys |
 | `idh-relief make-card --operation <folder> --record person.json --image face.jpg --out card.pdf` | make a card (`--tier full` for a Full card); the image is stored as a portrait, so use the web page for medical images |
 | `idh-relief scan --operation <folder> photo1.jpg photo2.jpg` | add photos to the scanned-card list |
-| `idh-relief read --operation <folder> photo.jpg` | print one card's record as JSON |
+| `idh-relief read --operation <folder> photo.jpg` | print one card's record as JSON, without its image |
 | `idh-relief lab params.json` | run one lab trial and print its report as JSON |
 
 A record file looks like this. Fields you leave out stay empty, except that a missing `group` means `Adult` whatever the age, and a misspelled field is an error:
@@ -101,6 +101,8 @@ A record file looks like this. Fields you leave out stay empty, except that a mi
 ```json
 { "Household": { "location_hint": "Block C", "members": [{ "name": "Omar", "age": 8, "group": "Child" }] } }
 ```
+
+A household record can also hold `"gps": [33.57, -7.59]` (latitude, longitude), `"injured": [1, 0, 0]` (minor, serious, critical), `"trapped": 2`, and `"needs"`, the sum of: water 1, food 2, medicine 4, insulin 8, dialysis 16, oxygen 32, baby supplies 64, shelter 128, mobility aid 256, other 512.
 
 Record files and photos of people are personal data in readable form: delete them once the card is made.
 
