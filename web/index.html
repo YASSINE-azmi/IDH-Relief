@@ -25,7 +25,7 @@
         <form id="op-form" class="row">
           <label class="field"><span>Name</span><input id="op-name" required maxlength="100"></label>
           <label class="field"><span>Issuer (printed on cards: team, clinic or shelter)</span><input id="op-issuer" maxlength="60" aria-describedby="op-issuer-note"></label>
-          <p class="hint" id="op-issuer-note" hidden>Printed cards can show only Latin letters: other letters in the issuer print as “?”. The sealed record keeps them.</p>
+          <p class="hint" id="op-issuer-note" hidden>Only Western European letters (such as é, ñ and ü) can be printed: others in the issuer, such as ş, ł or non-Latin scripts, print as “?”. The sealed record keeps them.</p>
           <button type="submit">Save</button>
         </form>
         <p id="op-status" class="status" role="status"></p>

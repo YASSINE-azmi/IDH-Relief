@@ -42,7 +42,8 @@ function title(card) {
   return kind === 'Person' ? r.name || '(no name)' : r.location_hint || `${r.members.length} member(s)`;
 }
 
-export function mountList(root) {
+/** `onClear` runs after the list is deleted. */
+export function mountList(root, onClear) {
   const status = el('p', { className: 'status', role: 'status' });
   const search = el('input', { type: 'search', placeholder: 'P-7K2Q…' });
   const list = el('div');
@@ -128,6 +129,7 @@ export function mountList(root) {
       await post('/api/cards/clear');
       openId = null;
       detail.hidden = true;
+      onClear();
       load();
     } catch (e) {
       status.textContent = `Error: ${e.message}`;

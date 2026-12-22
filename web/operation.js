@@ -4,6 +4,18 @@ import { api, download, post } from './api.js';
 const $ = (id) => document.getElementById(id);
 let onStatus = () => {};
 
+/** Whether a field differs from what was last saved (kept in `defaultValue`). */
+const unsaved = (id) => $(id).value !== $(id).defaultValue;
+
+/** Saves the name and issuer. */
+async function saveOperation() {
+  const s = await post('/api/operation', { name: $('op-name').value, issuer: $('op-issuer').value });
+  $('op-name').value = s.name;
+  $('op-issuer').value = s.issuer;
+  $('op-status').textContent = '';
+  return s;
+}
+
 /** Warns about letters the printed card can't show. */
 function issuerNote() {
   $('op-issuer-note').hidden = !/[^ -~\u00a0-\u00ff]/.test($('op-issuer').value);
@@ -11,8 +23,10 @@ function issuerNote() {
 
 function show(s) {
   onStatus(s);
-  $('op-name').value = s.name;
-  $('op-issuer').value = s.issuer;
+  for (const [id, saved] of [['op-name', s.name], ['op-issuer', s.issuer]]) {
+    if (!unsaved(id)) $(id).value = saved; // typed text is never thrown away
+    $(id).defaultValue = saved;
+  }
   issuerNote();
   const haveKeys = s.has_private_key;
   const imported = !haveKeys && s.public_key;
@@ -50,9 +64,12 @@ async function run(statusEl, f) {
 export async function mountOperation(onChange) {
   onStatus = onChange;
   $('op-issuer').addEventListener('input', issuerNote);
+  $('op-form').addEventListener('input', () => {
+    $('op-status').textContent = unsaved('op-name') || unsaved('op-issuer') ? 'Not saved yet.' : '';
+  });
   $('op-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    run($('op-status'), () => post('/api/operation', { name: $('op-name').value, issuer: $('op-issuer').value }));
+    run($('op-status'), saveOperation);
   });
   $('keys-create').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -60,7 +77,9 @@ export async function mountOperation(onChange) {
       $('keys-status').textContent = 'The passphrases differ.';
       return;
     }
+    if (!$('op-form').reportValidity()) return;
     const ok = await run($('keys-status'), async () => {
+      show(await saveOperation()); // cards print the issuer, so don't lose one typed above
       await post('/api/keys/create', { passphrase: $('new-pass').value });
       return post('/api/keys/unlock', { passphrase: $('new-pass').value });
     });
@@ -75,7 +94,10 @@ export async function mountOperation(onChange) {
   $('keys-import-file').addEventListener('change', async (e) => {
     const f = e.target.files[0];
     if (!f) return;
-    await run($('keys-status'), async () => api('/api/keys/import', { method: 'POST', body: await f.text() }));
+    await run($('keys-status'), async () => {
+      if ($('op-form').checkValidity()) show(await saveOperation());
+      return api('/api/keys/import', { method: 'POST', body: await f.text() });
+    });
     e.target.value = '';
   });
   await run($('op-status'), () => api('/api/operation'));

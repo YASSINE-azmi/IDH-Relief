@@ -69,7 +69,7 @@ pub struct RgbJson {
 /// The damage applied to a simulated photo. Fields left out of the JSON take
 /// the defaults of a clean, straight shot at 6 pixels per module.
 #[derive(Debug, Clone, Copy, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct DistortionJson {
     /// Camera tilt in degrees, 0–80.
     pub tilt_deg: f32,
@@ -163,6 +163,7 @@ impl DistortionJson {
 
 /// One lab trial: what to encode, how, and the damage to simulate.
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LabParams {
     /// What to encode.
     pub input: LabInput,

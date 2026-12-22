@@ -56,7 +56,7 @@ if (conn.dataset.ok === 'true') {
   mountCards();
   scanPanel.replaceChildren();
   mountScanner(scanPanel, backend);
-  const list = mountList(scanPanel);
+  const list = mountList(scanPanel, clearResults);
   onScanTab = list.reload;
   document.getElementById('panel-lab').replaceChildren();
   mountLab(document.getElementById('panel-lab'), backend);

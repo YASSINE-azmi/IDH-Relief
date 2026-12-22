@@ -132,3 +132,18 @@ fn lab_prints_report() {
     assert_eq!(report["bit_exact"], true);
     assert_eq!(report["ecc"], "H");
 }
+
+#[test]
+fn new_operation_is_named_after_its_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("flood-2026");
+    let ok = Command::new(env!("CARGO_BIN_EXE_idh-relief"))
+        .args(["keygen", "--operation"])
+        .arg(&folder)
+        .env("IDH_RELIEF_PASSPHRASE", "correct horse")
+        .status()
+        .unwrap();
+    assert!(ok.success());
+    let op = idh_relief::operation::Operation::open(&folder).unwrap();
+    assert_eq!(op.settings.name, "flood-2026");
+}

@@ -183,6 +183,7 @@ fn lab_cmd(params: &std::path::Path) -> Result<()> {
 fn open_or_create(folder: &std::path::Path) -> Result<operation::Operation> {
     match operation::Operation::open(folder) {
         Err(Error::NotFound(_)) => {
+            std::fs::create_dir_all(folder)?; // a missing folder has no full path to name it by
             let name = std::fs::canonicalize(folder)
                 .ok()
                 .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))

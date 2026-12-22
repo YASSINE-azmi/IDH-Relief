@@ -39,7 +39,7 @@ const A4_CODE_MM: f32 = 190.0;
 const PT_PER_MM: f32 = 72.0 / 25.4;
 /// Left edge of the text when the code is narrower than the page.
 const TEXT_MARGIN: f32 = 30.0;
-/// Longest issuer line: capitals of this length still fit an A5 page.
+/// Longest issuer line: ordinary capitals of this length still fit an A5 page.
 const LINE_CHARS: usize = 44;
 
 /// Page and module size for a code version: A5 when the code and its
