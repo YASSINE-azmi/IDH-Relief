@@ -8,7 +8,7 @@ IDH Relief Cards runs on one laptop. You make cards in a web page that only this
 idh-relief serve --operation my-operation
 ```
 
-The program prints a link and opens it in your browser. The link carries a one-time key, so open that link and not just the address. If the page says "Not connected", restart the program and use the new link. Press Ctrl+C to stop.
+The program prints a link and opens it in your browser. The link carries a key made at each start, so open that link and not just the address. If the page says "Not connected", restart the program and use the new link. Press Ctrl+C to stop.
 
 `--operation` names the *operation folder*, which holds everything for one deployment. It is created if it doesn't exist. Useful options: `--port 7900` if the default port 7878 is taken, and `--no-browser`.
 
@@ -38,7 +38,7 @@ To read cards on a second laptop, copy the whole operation folder there.
 On the **Cards** tab, choose the kind of card, fill it in, and select **Make card**.
 
 - **Person** cards carry identity, medical and triage details and one image, either a portrait or a medical image.
-- **Household** cards carry a location, the members, injuries and needs, and can also carry one image.
+- **Household** cards carry a location, the members, injuries and needs, and can also carry one image. Write one member per line, as `Omar, 8, Child`. Age and group can be left out. If you don't give a group, the form stores a person or member under 18 as a child and anyone else as an adult.
 
 | Tier | Image | Read with |
 |---|---|---|
@@ -91,7 +91,7 @@ The **Lab** tab shows how much damage a code survives. Enter a text or an image,
 | `idh-relief read --operation <folder> photo.jpg` | print one card's record as JSON |
 | `idh-relief lab params.json` | run one lab trial and print its report as JSON |
 
-A record file looks like this. Fields you leave out stay empty, and a misspelled field is an error:
+A record file looks like this. Fields you leave out stay empty, except that a missing `group` means `Adult` whatever the age, and a misspelled field is an error:
 
 ```json
 { "Person": { "name": "Amina Haddad", "age": 34, "allergies": "penicillin",

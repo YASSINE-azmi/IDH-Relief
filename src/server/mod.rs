@@ -72,7 +72,7 @@ pub fn router(state: AppState) -> Router {
             "/api/cards",
             get(list_api::list)
                 .post(cards_api::create)
-                .layer(axum::extract::DefaultBodyLimit::max(16 << 20)),
+                .layer(axum::extract::DefaultBodyLimit::max(17 << 20)),
         )
         .route("/api/cards/clear", post(list_api::clear))
         .route("/api/cards/{file}", get(cards_api::pdf))

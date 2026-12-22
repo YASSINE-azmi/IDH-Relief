@@ -13,13 +13,18 @@ function base64(bytes) {
   return btoa(s);
 }
 
+const GROUPS = ['Adult', 'Child', 'Elderly'];
+/** The group when none was chosen. */
+const groupByAge = (age) => (age !== null && age < 18 ? 'Child' : 'Adult');
+
 function personRecord() {
   const triage = $('p-triage').value;
+  if (!triage && text('p-triage-note')) throw new Error('Choose a triage category for the triage note, or move the text to Note.');
   return {
     Person: {
       name: text('p-name'),
       age: num('p-age'),
-      group: $('p-group').value,
+      group: $('p-group').value || groupByAge(num('p-age')),
       sex: text('p-sex') || null,
       blood_type: text('p-blood') || null,
       allergies: text('p-allergies'),
@@ -32,12 +37,26 @@ function personRecord() {
   };
 }
 
+/**
+ * A member from a line `name, age, group`, where age and group may be left
+ * out. Anything else is an error: a guess would be sealed on the card unseen.
+ */
+function member(line) {
+  const fail = (why) => { throw new Error(`Members, line “${line}”: ${why}`); };
+  const [name, ...rest] = line.split(',').map((p) => p.trim());
+  if (!name) fail('the name is missing (write Unknown if you don\'t know it).');
+  if (rest.length > 2) fail('use at most two commas: name, age, group.');
+  const groupOf = (s) => GROUPS.find((g) => g.toLowerCase() === s.toLowerCase());
+  // `Leila, Child`: the age may be left out without its comma.
+  const [age, group] = rest.length === 1 && groupOf(rest[0]) ? ['', rest[0]] : [rest[0] ?? '', rest[1] ?? ''];
+  if (age && !(/^\d{1,3}$/.test(age) && Number(age) <= 130)) fail(`the age “${age}” must be a whole number of years, up to 130.`);
+  if (group && !groupOf(group)) fail(`the group “${group}” must be Adult, Child or Elderly.`);
+  const years = age ? Number(age) : null;
+  return { name, age: years, group: groupOf(group) ?? groupByAge(years), person_id: null };
+}
+
 function householdRecord() {
-  const members = $('h-members').value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
-    const [name, age, group] = l.split(',').map((p) => p.trim());
-    const g = ['Adult', 'Child', 'Elderly'].find((x) => x.toLowerCase() === (group ?? '').toLowerCase()) ?? 'Adult';
-    return { name, age: age ? Number(age) : null, group: g, person_id: null };
-  });
+  const members = $('h-members').value.split('\n').map((l) => l.trim()).filter(Boolean).map(member);
   const needs = [...document.querySelectorAll('#h-needs input')].reduce((acc, c, i) => acc | (c.checked ? 1 << i : 0), 0);
   const lat = num('h-lat');
   const lon = num('h-lon');
@@ -76,7 +95,7 @@ export function mountCards() {
     const status = $('c-status');
     const button = e.target.querySelector('button[type="submit"]');
     const file = $('c-image').files[0];
-    // Base64 grows uploads by a third; the server accepts 16 MB.
+    // Base64 grows uploads by a third; the server accepts 17 MB.
     if (file && file.size > 12 * 1024 * 1024) {
       status.textContent = 'That image is over 12 MB: choose a smaller photo.';
       return;
@@ -94,7 +113,8 @@ export function mountCards() {
       lastId = r.short_id;
       $('c-id').textContent = r.short_id;
       $('c-preview').src = `data:image/png;base64,${r.preview_png_b64}`;
-      $('c-info').textContent = `${r.tier} card, version ${r.version}` + (r.image_side ? `, image ${r.image_side} × ${r.image_side} px stored exactly.` : ', no image.');
+      $('c-info').textContent = `${r.tier} card, version ${r.version}` + (r.image_side ? `, image ${r.image_side} × ${r.image_side} px stored exactly.` : ', no image.')
+        + (body.record.Household?.members.length ? ` Members: ${body.record.Household.members.map((m) => `${m.name} (${m.age ?? 'age unknown'}, ${m.group})`).join('; ')}.` : '');
       $('c-suggestion').textContent = {
         use_full_tier: "The image didn't fit a Standard card even at 48 px: try the Full tier, or make the card without it.",
         no_image: "The image didn't fit: shorten the notes or make the card without it.",

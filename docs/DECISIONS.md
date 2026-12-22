@@ -28,7 +28,7 @@ Each entry records a choice made while building IDH Relief and the reason for it
 
 ## D5 — Uploaded images are decoded with size limits (2026-12-22)
 
-**Decision:** uploaded portraits and medical images are decoded with limits of 8,192 pixels per side (enough for 50-megapixel phone photos of 8,160 pixels, and small enough that decoding and fitting stay well under 1 GB) and 512 MB for the decoder; larger files are refused with a clear error. The card endpoint accepts request bodies up to 16 MB.
+**Decision:** uploaded portraits and medical images are decoded with limits of 8,192 pixels per side (enough for 50-megapixel phone photos of 8,160 pixels, and small enough that decoding and fitting stay well under 1 GB) and 512 MB for the decoder; larger files are refused with a clear error. The card endpoint accepts request bodies up to 17 MB, which fits a 12 MB image in base64.
 
 **Rationale:** phone photos are large, but a crafted file could claim enormous dimensions and exhaust memory while decoding; the limits admit every real photo and stop that.
 

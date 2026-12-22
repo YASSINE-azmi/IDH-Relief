@@ -40,7 +40,7 @@ try {
 } catch {
   conn.textContent = token
     ? 'Not connected: restart IDH Relief and open the link it prints.'
-    : 'Open the link IDH Relief printed when it started (it carries a one-time key).';
+    : 'Open the link IDH Relief printed when it started (it carries a key made at each start).';
   conn.dataset.ok = 'false';
 }
 if (conn.dataset.ok === 'true') {
