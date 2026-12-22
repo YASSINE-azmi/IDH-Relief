@@ -72,7 +72,8 @@ pub struct Entry {
 /// A scanned card that could not be opened.
 #[derive(Debug, Clone, Serialize)]
 pub struct Unreadable {
-    /// Where it was first scanned.
+    /// Where it was first scanned, or the stored file's name if the file is
+    /// damaged.
     pub source: Source,
     /// Why it can't be read.
     pub reason: String,
@@ -100,15 +101,34 @@ struct Stored {
     sightings: Vec<Sighting>,
 }
 
+impl Stored {
+    /// Stands in for a damaged file, so it is listed as unreadable under its
+    /// file name instead of hiding the whole list.
+    fn damaged(path: &std::path::Path) -> Self {
+        let modified = std::fs::metadata(path).and_then(|m| m.modified());
+        Self {
+            envelope_b64: "!".into(), // not base64, so it can't open
+            sightings: vec![Sighting {
+                at_unix: modified.map_or(0, unix),
+                source: Source::Photo(
+                    path.file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned(),
+                ),
+            }],
+        }
+    }
+}
+
 /// The `cards/` folder of an operation.
 #[derive(Debug, Clone)]
 pub struct CardStore {
     dir: PathBuf,
 }
 
-fn now_unix() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+fn unix(t: std::time::SystemTime) -> i64 {
+    t.duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs().try_into().unwrap_or(i64::MAX))
 }
 
@@ -160,7 +180,7 @@ impl CardStore {
             Err(e) => return Err(e.into()),
         };
         stored.sightings.push(Sighting {
-            at_unix: now_unix(),
+            at_unix: unix(std::time::SystemTime::now()),
             source,
         });
         let json =
@@ -174,25 +194,25 @@ impl CardStore {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(e) => return Err(e.into()),
         };
-        let mut out = Vec::new();
-        for entry in entries {
-            let path = entry?.path();
-            if path.extension().is_some_and(|x| x == "json") {
-                let text = std::fs::read_to_string(&path)?;
-                out.push(
-                    serde_json::from_str(&text)
-                        .map_err(|e| Error::InvalidInput(format!("{}: {e}", path.display())))?,
-                );
-            }
-        }
-        Ok(out)
+        let mut paths = entries
+            .map(|e| Ok(e?.path()))
+            .collect::<Result<Vec<PathBuf>>>()?;
+        paths.retain(|p| p.extension().is_some_and(|x| x == "json"));
+        paths.sort(); // the same order on every file system
+        paths
+            .iter()
+            .map(|path| {
+                let bytes = std::fs::read(path)?;
+                Ok(serde_json::from_slice(&bytes).unwrap_or_else(|_| Stored::damaged(path)))
+            })
+            .collect()
     }
 
     /// Opens every card with `keys` and merges them by the rules above.
     ///
     /// # Errors
     ///
-    /// [`Error::Io`] or [`Error::InvalidInput`] if the folder can't be read.
+    /// [`Error::Io`] if the folder or a file in it can't be read.
     pub fn view(&self, keys: &UnlockedKeys) -> Result<View> {
         let mut view = View::default();
         // (kind, id) → versions: (record, sightings)
@@ -243,13 +263,11 @@ impl CardStore {
                 }
             }
             merged.sort_by_key(|(r, _)| std::cmp::Reverse(r.issued_min()));
-            let newest = merged[0].0.issued_min();
             let mut conflicts = Vec::new();
+            // Distinct records in issue-time order, so a tie anywhere is a conflict.
             if merged
-                .iter()
-                .filter(|(r, _)| r.issued_min() == newest)
-                .count()
-                > 1
+                .windows(2)
+                .any(|w| w[0].0.issued_min() == w[1].0.issued_min())
             {
                 conflicts.push(Conflict::DuplicateId);
             }

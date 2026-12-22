@@ -9,6 +9,7 @@ function report(found, ms) {
   const label = found.short_id
     ? `${found.short_id} — ${found.kind} card, ${found.tier} tier`
     : `${found.kind} card, ${found.tier} tier — sealed: unlock the keys to read it`;
+  const signed = found.signed ? '\nsigned — signature not verified (needs v0.2.0)' : '';
   return {
     kind: 'bytes',
     payload_sha256: found.envelope_sha256,
@@ -18,13 +19,17 @@ function report(found, ms) {
     erasures: found.erasures,
     ms,
     image: null,
-    bytes_b64: utf8b64(found.detail ? `${label}\n${found.detail}` : label),
+    bytes_b64: utf8b64((found.detail ? `${label}\n${found.detail}` : label) + signed),
   };
 }
 
 const reports = (r) => r.found.map((f) => report(f, r.ms));
 
-export function createHttpBackend() {
+/**
+ * `onScan` gets the server's summary after every photo upload, and after a
+ * webcam frame that held a card.
+ */
+export function createHttpBackend(onScan) {
   return {
     caps: { maxTrials: 500, maxTrialsHighVersion: 500, defaultVersion: 40 },
     encode: (input, version, ecc) => post('/api/lab/encode', { input, version, ecc }),
@@ -44,12 +49,16 @@ export function createHttpBackend() {
       return api(path, { method: 'DELETE' });
     },
     async decodeFrame(blob) {
-      return reports(await api('/api/scan/frame', { method: 'POST', headers: { 'Content-Type': blob.type || 'image/jpeg' }, body: blob }));
+      const r = await api('/api/scan/frame', { method: 'POST', headers: { 'Content-Type': blob.type || 'image/jpeg' }, body: blob });
+      if (r.found.length) onScan(r);
+      return reports(r);
     },
     async decodeFiles(files) {
       const form = new FormData();
       for (const f of files) form.append('photos', f, f.name);
-      return reports(await api('/api/scan/photos', { method: 'POST', body: form }));
+      const r = await api('/api/scan/photos', { method: 'POST', body: form });
+      onScan(r);
+      return reports(r);
     },
   };
 }

@@ -6,6 +6,8 @@ import { mountLab } from './shared/lab.js';
 import { mountScanner } from './shared/scanner.js';
 import { mountOperation } from './operation.js';
 
+let onScanTab = () => {}; // set once the Scan screen is up
+
 // Tabs: selection follows focus; arrow keys, Home and End move between tabs.
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 function select(tab) {
@@ -15,6 +17,7 @@ function select(tab) {
     t.tabIndex = on ? 0 : -1;
     document.querySelector(`[aria-labelledby="${t.id}"]`).hidden = !on;
   }
+  if (tab.id === 'tab-scan') onScanTab();
 }
 for (const tab of tabs) {
   tab.addEventListener('click', () => select(tab));
@@ -41,14 +44,21 @@ try {
   conn.dataset.ok = 'false';
 }
 if (conn.dataset.ok === 'true') {
-  const backend = createHttpBackend();
+  const scanPanel = document.getElementById('panel-scan');
+  const backend = createHttpBackend((summary) => {
+    list.showFailures(summary);
+    list.reload();
+  });
   mountCards();
-  document.getElementById('panel-scan').replaceChildren();
-  mountScanner(document.getElementById('panel-scan'), backend);
-  const reloadList = mountList(document.getElementById('panel-scan'));
-  document.getElementById('tab-scan').addEventListener('click', reloadList);
-  document.getElementById('panel-scan').addEventListener('change', () => setTimeout(reloadList, 1500));
+  scanPanel.replaceChildren();
+  mountScanner(scanPanel, backend);
+  const list = mountList(scanPanel);
+  onScanTab = list.reload;
   document.getElementById('panel-lab').replaceChildren();
   mountLab(document.getElementById('panel-lab'), backend);
-  await mountOperation();
+  await mountOperation((status) => {
+    // Locking takes everything that was decrypted off the screen.
+    if (!status.unlocked) scanPanel.querySelector('.results').replaceChildren();
+    list.reload();
+  });
 }

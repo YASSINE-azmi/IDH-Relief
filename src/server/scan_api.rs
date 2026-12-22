@@ -3,7 +3,7 @@
 use super::{AppState, lock};
 use crate::card::{Record, short_id};
 use crate::crypto::sha256_hex;
-use crate::scan::{Found, ScanSummary, scan_bytes};
+use crate::scan::{Found, ScanSummary, scan_photos};
 use crate::store::{CardStore, Source};
 use crate::{Error, Result};
 use axum::Json;
@@ -78,10 +78,7 @@ fn summary_json(s: &ScanSummary, found: Vec<Value>, ms: u128) -> Value {
 async fn scan_blocking(photos: Vec<(String, Bytes)>) -> Result<(ScanSummary, u128)> {
     tokio::task::spawn_blocking(move || {
         let t = std::time::Instant::now();
-        let mut summary = ScanSummary::default();
-        for (name, bytes) in &photos {
-            scan_bytes(name, bytes, &mut summary);
-        }
+        let summary = scan_photos(&photos);
         (summary, t.elapsed().as_millis())
     })
     .await

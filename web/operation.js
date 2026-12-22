@@ -2,8 +2,10 @@
 import { api, download, post } from './api.js';
 
 const $ = (id) => document.getElementById(id);
+let onStatus = () => {};
 
 function show(s) {
+  onStatus(s);
   $('op-name').value = s.name;
   $('op-issuer').value = s.issuer;
   const haveKeys = s.has_private_key;
@@ -34,7 +36,9 @@ async function run(statusEl, f) {
   }
 }
 
-export async function mountOperation() {
+/** `onChange` gets the operation's status whenever it changes, and once at the start. */
+export async function mountOperation(onChange) {
+  onStatus = onChange;
   $('op-form').addEventListener('submit', (e) => {
     e.preventDefault();
     run($('op-status'), () => post('/api/operation', { name: $('op-name').value, issuer: $('op-issuer').value }));

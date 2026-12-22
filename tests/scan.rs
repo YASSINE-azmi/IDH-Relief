@@ -3,7 +3,7 @@ use axum::http::{Request, StatusCode};
 use idh_relief::card::{Group, PersonRecord, Record, Tier, build_card};
 use idh_relief::crypto;
 use idh_relief::operation::Operation;
-use idh_relief::scan::decode_photo_bytes;
+use idh_relief::scan::{decode_photo_bytes, scan_files, scan_photos};
 use idh_relief::server::{AppState, router};
 use idh_smc::simulate::{Distortion, photograph};
 use tower::ServiceExt;
@@ -54,6 +54,36 @@ fn full_card_at_phone_resolution_decodes() {
     assert_eq!(version, 80);
     let found = decode_photo_bytes(&png).unwrap();
     assert!(matches!(found.as_slice(), [Ok(_)]));
+}
+
+#[test]
+fn many_photos_keep_their_order_and_names() {
+    let (_, card) = card_photo(Tier::Standard, 100, (1280, 720), 0.5);
+    let photos: Vec<(String, Vec<u8>)> = (0..6)
+        .map(|i| match i % 2 {
+            0 => (format!("{i}.png"), card.clone()),
+            _ => (format!("{i}.txt"), b"not a photo".to_vec()),
+        })
+        .collect();
+    let dir = tempfile::tempdir().unwrap();
+    let mut paths: Vec<_> = photos.iter().map(|(n, _)| dir.path().join(n)).collect();
+    for (path, (_, bytes)) in paths.iter().zip(&photos) {
+        std::fs::write(path, bytes).unwrap();
+    }
+    paths.push(dir.path().join("missing.png"));
+    for (summary, failed) in [
+        (scan_photos(&photos), vec!["1.txt", "3.txt", "5.txt"]),
+        (
+            scan_files(&paths),
+            vec!["1.txt", "3.txt", "5.txt", "missing.png"],
+        ),
+    ] {
+        assert_eq!(summary.photos, 3 + failed.len());
+        assert_eq!(summary.found_from, ["0.png", "2.png", "4.png"]);
+        assert_eq!(summary.found.len(), 3);
+        let names: Vec<_> = summary.failures.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, failed);
+    }
 }
 
 fn app() -> (tempfile::TempDir, axum::Router) {

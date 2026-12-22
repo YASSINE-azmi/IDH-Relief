@@ -35,9 +35,11 @@ export function mountList(root) {
   const unreadable = el('div');
   const refresh = el('button', { type: 'button', textContent: 'Refresh' });
   const clear = el('button', { type: 'button', textContent: 'Clear list' });
+  const failures = el('div', { className: 'card', hidden: true });
   let cards = [];
+  let loads = 0;
 
-  root.append(el('div', { className: 'card' },
+  root.append(failures, el('div', { className: 'card' },
     el('h2', {}, 'Scanned cards'),
     el('div', { className: 'row' }, el('label', { className: 'field' }, el('span', {}, 'Find by short id'), search), refresh, clear),
     status, list),
@@ -72,8 +74,10 @@ export function mountList(root) {
   }
 
   async function load() {
+    const mine = ++loads; // only the latest load may draw, so a slow one can't undo a lock
     try {
       const r = await api('/api/cards');
+      if (mine !== loads) return;
       cards = r.cards;
       status.textContent = cards.length ? `${cards.length} card(s).` : 'No cards scanned yet.';
       unreadable.replaceChildren(...(r.unreadable.length
@@ -81,9 +85,11 @@ export function mountList(root) {
         : [el('p', { className: 'hint', textContent: 'None.' })]));
       render();
     } catch (e) {
+      if (mine !== loads) return;
       cards = [];
       list.replaceChildren();
       detail.hidden = true;
+      detail.replaceChildren();
       status.textContent = e.message === 'locked'
         ? 'Locked: unlock the keys on the Operation tab to read scanned cards. Scans are kept sealed until then.'
         : `Error: ${e.message}`;
@@ -94,9 +100,24 @@ export function mountList(root) {
   refresh.addEventListener('click', load);
   clear.addEventListener('click', async () => {
     if (!confirm('Delete every scanned card from this laptop? This cannot be undone.')) return;
-    await post('/api/cards/clear');
-    detail.hidden = true;
-    load();
+    try {
+      await post('/api/cards/clear');
+      detail.hidden = true;
+      load();
+    } catch (e) {
+      status.textContent = `Error: ${e.message}`;
+    }
   });
-  return load;
+  return {
+    reload: load,
+    /** Lists the photos of the last upload that gave no card, and why. */
+    showFailures(r) {
+      failures.hidden = r.failures.length === 0;
+      failures.replaceChildren(
+        el('h2', {}, 'Photos to check'),
+        el('p', { className: 'hint', textContent: `${r.photos} photo(s) scanned: ${r.found.length} card(s) found, ${r.failures.length} problem(s).` }),
+        ...r.failures.map((f) => el('p', { textContent: `${f.photo}: ${f.reason}` })),
+      );
+    },
+  };
 }

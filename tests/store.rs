@@ -115,6 +115,28 @@ fn same_id_same_time_different_content_is_duplicate_conflict() {
     assert_eq!(view.cards.len(), 1);
     assert_eq!(view.cards[0].conflicts, vec![Conflict::DuplicateId]);
     assert_eq!(view.cards[0].history, 1, "both versions are kept");
+    // A newer version doesn't hide the conflict between the older two.
+    store
+        .add(&found(&keys, &person(1, 200, "C")), Source::Webcam)
+        .unwrap();
+    let view = store.view(&keys).unwrap();
+    assert_eq!(view.cards[0].current, person(1, 200, "C"));
+    assert_eq!(view.cards[0].conflicts, vec![Conflict::DuplicateId]);
+}
+
+#[test]
+fn damaged_file_is_unreadable_and_hides_nothing_else() {
+    let (_d, op, keys) = setup();
+    let store = CardStore::new(&op);
+    store
+        .add(&found(&keys, &person(1, 100, "A")), Source::Webcam)
+        .unwrap();
+    std::fs::write(op.root.join("cards/00.json"), b"{\"envelope\xff").unwrap();
+    let view = store.view(&keys).unwrap();
+    assert_eq!(view.cards.len(), 1);
+    assert_eq!(view.unreadable.len(), 1);
+    assert_eq!(view.unreadable[0].source, Source::Photo("00.json".into()));
+    assert!(view.unreadable[0].reason.contains("damaged card file"));
 }
 
 #[test]

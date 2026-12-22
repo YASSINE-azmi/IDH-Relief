@@ -70,60 +70,73 @@ pub fn decode_photo_bytes(bytes: &[u8]) -> Result<Vec<std::result::Result<Found,
         .collect())
 }
 
-/// Scans photo bytes under a name, adding what it finds to `summary`.
-pub fn scan_bytes(name: &str, bytes: &[u8], summary: &mut ScanSummary) {
-    summary.photos += 1;
+fn scan_one(name: &str, bytes: &[u8]) -> ScanSummary {
+    let mut s = ScanSummary {
+        photos: 1,
+        ..ScanSummary::default()
+    };
     match decode_photo_bytes(bytes) {
         Ok(results) if results.is_empty() => {
-            summary.failures.push((name.into(), "no code found".into()));
+            s.failures.push((name.into(), "no code found".into()));
         }
         Ok(results) => {
             for r in results {
                 match r {
                     Ok(found) => {
-                        summary.found.push(found);
-                        summary.found_from.push(name.into());
+                        s.found.push(found);
+                        s.found_from.push(name.into());
                     }
-                    Err(why) => summary.failures.push((name.into(), why)),
+                    Err(why) => s.failures.push((name.into(), why)),
                 }
             }
         }
-        Err(e) => summary.failures.push((name.into(), e.to_string())),
+        Err(e) => s.failures.push((name.into(), e.to_string())),
     }
+    s
+}
+
+/// Runs `scan` on every item, in parallel when the `parallel` feature is on,
+/// and joins the summaries in the items' order.
+fn scan_all<T: Sync>(items: &[T], scan: impl Fn(&T) -> ScanSummary + Sync) -> ScanSummary {
+    #[cfg(feature = "parallel")]
+    let parts: Vec<ScanSummary> = {
+        use rayon::prelude::*;
+        items.par_iter().map(&scan).collect()
+    };
+    #[cfg(not(feature = "parallel"))]
+    let parts: Vec<ScanSummary> = items.iter().map(scan).collect();
+    let mut all = ScanSummary::default();
+    for s in parts {
+        all.photos += s.photos;
+        all.found.extend(s.found);
+        all.found_from.extend(s.found_from);
+        all.failures.extend(s.failures);
+    }
+    all
+}
+
+/// Scans photos in memory, given as (name, bytes), in parallel when the
+/// `parallel` feature is on.
+#[must_use]
+pub fn scan_photos<B: AsRef<[u8]> + Sync>(photos: &[(String, B)]) -> ScanSummary {
+    scan_all(photos, |(name, bytes)| scan_one(name, bytes.as_ref()))
 }
 
 /// Scans photos from disk, in parallel when the `parallel` feature is on.
 #[must_use]
 pub fn scan_files(paths: &[PathBuf]) -> ScanSummary {
-    let one = |p: &PathBuf| {
-        let mut s = ScanSummary::default();
+    scan_all(paths, |p| {
         let name = p.file_name().map_or_else(
             || p.display().to_string(),
             |n| n.to_string_lossy().into_owned(),
         );
         match std::fs::read(p) {
-            Ok(bytes) => scan_bytes(&name, &bytes, &mut s),
-            Err(e) => {
-                s.photos = 1;
-                s.failures.push((name, e.to_string()));
-            }
+            Ok(bytes) => scan_one(&name, &bytes),
+            Err(e) => ScanSummary {
+                photos: 1,
+                failures: vec![(name, e.to_string())],
+                ..ScanSummary::default()
+            },
         }
-        s
-    };
-    #[cfg(feature = "parallel")]
-    let parts: Vec<ScanSummary> = {
-        use rayon::prelude::*;
-        paths.par_iter().map(one).collect()
-    };
-    #[cfg(not(feature = "parallel"))]
-    let parts: Vec<ScanSummary> = paths.iter().map(one).collect();
-    parts
-        .into_iter()
-        .fold(ScanSummary::default(), |mut acc, s| {
-            acc.photos += s.photos;
-            acc.found.extend(s.found);
-            acc.found_from.extend(s.found_from);
-            acc.failures.extend(s.failures);
-            acc
-        })
+    })
 }
