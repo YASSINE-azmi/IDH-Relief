@@ -4,10 +4,16 @@ import { api, download, post } from './api.js';
 const $ = (id) => document.getElementById(id);
 let onStatus = () => {};
 
+/** Warns about letters the printed card can't show. */
+function issuerNote() {
+  $('op-issuer-note').hidden = !/[^ -~\u00a0-\u00ff]/.test($('op-issuer').value);
+}
+
 function show(s) {
   onStatus(s);
   $('op-name').value = s.name;
   $('op-issuer').value = s.issuer;
+  issuerNote();
   const haveKeys = s.has_private_key;
   const imported = !haveKeys && s.public_key;
   $('keys-state').textContent = haveKeys
@@ -25,6 +31,8 @@ function show(s) {
 
 async function run(statusEl, f) {
   statusEl.textContent = 'Working…';
+  const buttons = document.querySelectorAll('#panel-operation button');
+  buttons.forEach((b) => { b.disabled = true; }); // no second click while working
   try {
     const s = await f();
     if (s?.name !== undefined) show(s);
@@ -33,12 +41,15 @@ async function run(statusEl, f) {
   } catch (e) {
     statusEl.textContent = `Error: ${e.message}`;
     return false;
+  } finally {
+    buttons.forEach((b) => { b.disabled = false; });
   }
 }
 
 /** `onChange` gets the operation's status whenever it changes, and once at the start. */
 export async function mountOperation(onChange) {
   onStatus = onChange;
+  $('op-issuer').addEventListener('input', issuerNote);
   $('op-form').addEventListener('submit', (e) => {
     e.preventDefault();
     run($('op-status'), () => post('/api/operation', { name: $('op-name').value, issuer: $('op-issuer').value }));

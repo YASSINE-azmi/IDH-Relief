@@ -62,14 +62,10 @@ pub(super) async fn create(
     State(s): State<AppState>,
     Json(p): Json<Passphrase>,
 ) -> Result<Json<Value>> {
-    // Work on a copy so scrypt (about a second) doesn't hold the lock.
-    let mut copy = lock(&s.op).clone();
-    let pk = blocking(move || keys::create_keys(&mut copy, &p.passphrase)).await?;
-    {
-        let mut op = lock(&s.op);
-        op.settings.public_key_b64 = Some(pk.to_b64());
-        op.save()?;
-    }
+    keys::check_no_keys(&lock(&s.op))?;
+    // Not under the lock, because scrypt takes about a second.
+    let new = blocking(move || keys::generate(&p.passphrase)).await?;
+    let pk = keys::install(&mut lock(&s.op), &new)?;
     Ok(Json(json!({ "public_key": pk.to_b64() })))
 }
 

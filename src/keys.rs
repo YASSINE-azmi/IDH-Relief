@@ -54,6 +54,19 @@ fn passphrase(text: &str) -> Result<SecretString> {
 /// that would make every card sealed to them unreadable) or the passphrase is
 /// shorter than [`MIN_PASSPHRASE`] characters; [`Error::Io`] if the files can't be written.
 pub fn create_keys(op: &mut Operation, passphrase_text: &str) -> Result<PublicKey> {
+    check_no_keys(op)?;
+    install(op, &generate(passphrase_text)?)
+}
+
+/// A new keypair that isn't part of an operation yet.
+pub(crate) struct NewKeys {
+    public: PublicKey,
+    /// The contents of `private.key`.
+    encrypted: Vec<u8>,
+}
+
+/// Refuses an operation that already has keys.
+pub(crate) fn check_no_keys(op: &Operation) -> Result<()> {
     if has_private_key(op) {
         return Err(Error::InvalidInput(
             "this operation already has keys".into(),
@@ -64,6 +77,11 @@ pub fn create_keys(op: &mut Operation, passphrase_text: &str) -> Result<PublicKe
             "this operation uses an imported public key; it can't also have its own keys".into(),
         ));
     }
+    Ok(())
+}
+
+/// The slow part of [`create_keys`] (scrypt takes about a second); writes nothing.
+pub(crate) fn generate(passphrase_text: &str) -> Result<NewKeys> {
     if passphrase_text.chars().count() < MIN_PASSPHRASE {
         return Err(Error::InvalidInput(format!(
             "the passphrase needs at least {MIN_PASSPHRASE} characters"
@@ -74,16 +92,26 @@ pub fn create_keys(op: &mut Operation, passphrase_text: &str) -> Result<PublicKe
     let recipient = age::scrypt::Recipient::new(pass);
     let encrypted = age::encrypt(&recipient, &secret.0.to_bytes())
         .map_err(|_| Error::Crypto("cannot encrypt the private key"))?;
+    Ok(NewKeys { public, encrypted })
+}
+
+/// Checks again and writes the files. Callers that share `op` hold its lock
+/// here, so two creations at once can't mix their files.
+pub(crate) fn install(op: &mut Operation, new: &NewKeys) -> Result<PublicKey> {
+    check_no_keys(op)?;
     // Settings first: if the key file then fails, undo them, so the operation
     // never ends up with a key file it can't use.
-    op.settings.public_key_b64 = Some(public.to_b64());
-    op.save()?;
-    if let Err(e) = write_atomic(&op.root.join(PRIVATE_FILE), &encrypted) {
+    op.settings.public_key_b64 = Some(new.public.to_b64());
+    if let Err(e) = op.save() {
+        op.settings.public_key_b64 = None;
+        return Err(e);
+    }
+    if let Err(e) = write_atomic(&op.root.join(PRIVATE_FILE), &new.encrypted) {
         op.settings.public_key_b64 = None;
         let _ = op.save();
         return Err(e);
     }
-    Ok(public)
+    Ok(new.public.clone())
 }
 
 /// Unlocks the private key with `passphrase`.

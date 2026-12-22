@@ -525,3 +525,30 @@ async fn lab_sweep_reports_a_bad_range_and_can_be_cancelled() {
     assert_eq!(r["cancelled"], true);
     assert!(r["points"].as_array().unwrap().len() < 20);
 }
+
+/// A double click must not write two keypairs over each other: cards sealed
+/// to the lost one could never be read.
+#[tokio::test]
+async fn keys_created_twice_at_once_are_created_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = router(state(dir.path()));
+    let create = |pass: &str| {
+        let req = Request::post("/api/keys/create")
+            .header("host", HOST_OK)
+            .header("x-relief-token", TOKEN)
+            .header("content-type", "application/json")
+            .body(Body::from(format!(r#"{{"passphrase":"{pass}"}}"#)))
+            .unwrap();
+        app.clone().oneshot(req)
+    };
+    let (a, b) = tokio::join!(create("password-a"), create("password-b"));
+    let (a, b) = (a.unwrap().status(), b.unwrap().status());
+    let winner = match (a, b) {
+        (StatusCode::OK, StatusCode::BAD_REQUEST) => "password-a",
+        (StatusCode::BAD_REQUEST, StatusCode::OK) => "password-b",
+        other => panic!("exactly one must succeed: {other:?}"),
+    };
+    let body = format!(r#"{{"passphrase":"{winner}"}}"#);
+    let status = json(&app, "POST", "/api/keys/unlock", &body).await;
+    assert_eq!(status["unlocked"], true);
+}
