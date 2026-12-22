@@ -37,3 +37,9 @@ Each entry records a choice made while building IDH Relief and the reason for it
 **Decision:** each scanned card is stored in `cards/` as its sealed envelope, named by the envelope's SHA-256, with its sightings (time and source). The merge rules run in memory after unlock. A sighting records the uploaded photo's file name, but never the photo.
 
 **Rationale:** the stored file holds nothing readable without the private key, and the same envelope scanned again only adds a sighting. File names from cameras (`IMG_0042.jpg`) help find the original photo; rename photos whose names describe a person before scanning them.
+
+## D7 — v0.1.0 keeps the path dependency on `idh-smc` (2026-12-22)
+
+**Decision:** `idh-smc` isn't on crates.io yet, so the app keeps depending on it by path, and is built with both repositories cloned side by side. When `idh-smc` 0.1 is published, the dependency becomes `idh-smc = { version = "0.1", features = ["simulate"] }` and the extra checkout in CI goes away (D1).
+
+**Rationale:** the crate's first release waits for tests on photos of real prints. The app shouldn't pin an unpublished version, and a copy of the crate inside this repository would drift from the original.
