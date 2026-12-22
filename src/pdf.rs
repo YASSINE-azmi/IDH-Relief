@@ -43,7 +43,8 @@ const PT_PER_MM: f32 = 72.0 / 25.4;
 /// (190 mm). Modules are as large as the page allows, up to 0.65 mm.
 #[must_use]
 pub fn page_for(version: u8) -> (PageSize, f32) {
-    let modules = (21 + 4 * (usize::from(version.max(1)) - 1) + 2 * QUIET) as f32;
+    let v = usize::from(version.clamp(1, idh_smc::VERSION_MAX));
+    let modules = (21 + 4 * (v - 1) + 2 * QUIET) as f32;
     let a5 = (A5_CODE_MM / modules).min(MODULE_MAX_MM);
     if a5 >= MODULE_MIN_MM {
         return (PageSize::A5, a5);

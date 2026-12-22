@@ -43,7 +43,7 @@ pub(super) async fn create(
         make_card(&op, req.record, image.as_ref().map(|i| (i, kind)), req.tier)
     })
     .await
-    .map_err(|_| Error::InvalidInput("card building failed".into()))??;
+    .map_err(|_| Error::Io(std::io::Error::other("card building failed")))??;
 
     let card = &made.result.card;
     let preview = card.matrix.render(&idh_smc::RenderOptions {

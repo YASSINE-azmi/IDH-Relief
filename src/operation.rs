@@ -144,6 +144,11 @@ impl Operation {
     ///
     /// As [`Operation::issued`], or [`Error::Io`] if the index can't be written.
     pub fn record_issued(&self, entry: IssuedEntry) -> Result<()> {
+        // Two cards made at once must not both read the old index.
+        static INDEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = INDEX
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut all = self.issued()?;
         all.push(entry);
         let json =

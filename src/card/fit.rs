@@ -41,6 +41,9 @@ pub fn fit_image(
     tier: Tier,
     budget: usize,
 ) -> Result<Option<FittedImage>> {
+    if img.width() == 0 || img.height() == 0 {
+        return Ok(None);
+    }
     let (sides, gray) = ladder(kind, tier);
     let square = {
         let s = img.width().min(img.height()).max(1);

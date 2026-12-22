@@ -70,9 +70,16 @@ export function mountCards() {
   $('card-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const status = $('c-status');
+    const button = e.target.querySelector('button[type="submit"]');
+    const file = $('c-image').files[0];
+    // Base64 grows uploads by a third; the server accepts 16 MB.
+    if (file && file.size > 12 * 1024 * 1024) {
+      status.textContent = 'That image is over 12 MB: choose a smaller photo.';
+      return;
+    }
+    button.disabled = true;
     status.textContent = 'Making the card…';
     try {
-      const file = $('c-image').files[0];
       const body = {
         tier: $('c-tier').value,
         record: $('c-kind').value === 'Person' ? personRecord() : householdRecord(),
@@ -92,6 +99,8 @@ export function mountCards() {
       status.textContent = '';
     } catch (err) {
       status.textContent = `Error: ${err.message}`;
+    } finally {
+      button.disabled = false;
     }
   });
   $('c-pdf').addEventListener('click', () => download(`/api/cards/${lastId}.pdf`, `${lastId}.pdf`).catch((err) => {

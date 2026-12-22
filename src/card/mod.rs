@@ -115,17 +115,9 @@ const CROCKFORD: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 /// ```
 #[must_use]
 pub fn short_id(kind: CardKind, id: u64) -> String {
-    // 13 groups of 5 bits cover 65 bits; the top one holds the id's top bit.
-    let chars: Vec<char> = (0..13)
-        .map(|i| {
-            let shift = 60 - 5 * i;
-            let v = if shift >= 0 {
-                id >> shift
-            } else {
-                id << -shift
-            };
-            char::from(CROCKFORD[(v & 31) as usize])
-        })
+    // 13 groups of 5 bits cover 65 bits; the first holds the id's top 4 bits.
+    let chars: Vec<char> = (0..13u32)
+        .map(|i| char::from(CROCKFORD[((id >> (60 - 5 * i)) & 31) as usize]))
         .collect();
     let s: String = chars.iter().collect();
     let prefix = match kind {
