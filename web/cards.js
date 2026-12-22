@@ -40,6 +40,7 @@ function householdRecord() {
   const needs = [...document.querySelectorAll('#h-needs input')].reduce((acc, c, i) => acc | (c.checked ? 1 << i : 0), 0);
   const lat = num('h-lat');
   const lon = num('h-lon');
+  if ((lat === null) !== (lon === null)) throw new Error('Enter both latitude and longitude, or neither.');
   return {
     Household: {
       location_hint: text('h-location'),
