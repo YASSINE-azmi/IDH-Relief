@@ -108,3 +108,27 @@ fn read_prints_the_record_after_unlock() {
     let out = run(&["scan", "--operation", op, photo.to_str().unwrap()]);
     assert!(String::from_utf8_lossy(&out.stdout).contains("1 card(s) found"));
 }
+
+#[test]
+fn lab_prints_report() {
+    let dir = tempfile::tempdir().unwrap();
+    let params = dir.path().join("lab.json");
+    std::fs::write(
+        &params,
+        r#"{"input":{"bytes_b64":"aGVsbG8="},"version":null,"ecc":"H","distortion":{"tilt_deg":20},"seed":3}"#,
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_idh-relief"))
+        .arg("lab")
+        .arg(&params)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["bit_exact"], true);
+    assert_eq!(report["ecc"], "H");
+}

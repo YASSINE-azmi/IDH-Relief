@@ -1,0 +1,19 @@
+{
+  "bit_exact": true,
+  "corrected": 0,
+  "ecc": "M",
+  "erasures": 0,
+  "input_sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+  "output_sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+  "photo": {
+    "gray_b64": "…",
+    "height": 448,
+    "width": 448
+  },
+  "timings_ms": {
+    "decode": 102.2164,
+    "encode": 7.8004,
+    "simulate": 28.105
+  },
+  "version": 5
+}

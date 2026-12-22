@@ -4,7 +4,6 @@ use super::{ImageKind, Tier};
 use crate::Result;
 use image::imageops::FilterType;
 use image::{DynamicImage, RgbImage};
-use sha2::{Digest, Sha256};
 
 /// An image fitted to a card.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,10 +67,7 @@ pub fn fit_image(
                 side,
                 gray,
                 packed,
-                pixels_sha256: Sha256::digest(&pixels)
-                    .iter()
-                    .map(|b| format!("{b:02x}"))
-                    .collect(),
+                pixels_sha256: crate::crypto::sha256_hex(&pixels),
             }));
         }
     }

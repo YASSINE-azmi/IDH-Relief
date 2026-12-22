@@ -15,7 +15,6 @@ use crate::{Error, Result};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 
 /// Positions further apart than this are a location conflict.
@@ -144,10 +143,7 @@ impl CardStore {
     /// if an existing file is damaged.
     pub fn add(&self, found: &Found, source: Source) -> Result<()> {
         std::fs::create_dir_all(&self.dir)?;
-        let hash: String = Sha256::digest(&found.envelope_bytes)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let hash = crate::crypto::sha256_hex(&found.envelope_bytes);
         let path = self.dir.join(format!("{hash}.json"));
         // One writer at a time, so two scans of the same card can't drop a sighting.
         static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());

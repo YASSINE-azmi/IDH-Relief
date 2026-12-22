@@ -37,6 +37,7 @@ missing_panics_doc = "warn"
 doc_markdown = "warn"
 
 [dev-dependencies]
+tokio = { version = "1.55.0", features = ["time"] }
 image = { version = "0.25.9", default-features = false, features = ["jpeg", "png"] }
 proptest = "1.11.0"
 tempfile = "3.27.0"

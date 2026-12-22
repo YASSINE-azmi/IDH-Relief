@@ -86,6 +86,15 @@ pub fn open(sk: &SecretKey, sealed: &[u8]) -> Result<Vec<u8>> {
         .map_err(|_| Error::Crypto("cannot decrypt"))
 }
 
+/// The SHA-256 of `data`, in lowercase hex.
+pub(crate) fn sha256_hex(data: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(data)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

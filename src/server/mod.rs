@@ -3,6 +3,7 @@
 mod assets;
 mod cards_api;
 mod keys_api;
+mod lab_api;
 mod list_api;
 mod scan_api;
 mod security;
@@ -24,6 +25,7 @@ pub struct AppState {
     op: Arc<Mutex<Operation>>,
     keys: Arc<Mutex<Option<UnlockedKeys>>>,
     pdfs: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    jobs: Arc<Mutex<lab_api::Jobs>>,
     token: String,
     port: u16,
 }
@@ -37,6 +39,7 @@ impl AppState {
             op: Arc::new(Mutex::new(op)),
             keys: Arc::new(Mutex::new(None)),
             pdfs: Arc::new(Mutex::new(HashMap::new())),
+            jobs: Arc::default(),
             token,
             port,
         }
@@ -71,6 +74,18 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/scan/frame",
             post(scan_api::frame).layer(axum::extract::DefaultBodyLimit::max(8 << 20)),
+        )
+        .nest(
+            "/api/lab",
+            Router::new()
+                .route("/encode", post(lab_api::encode))
+                .route("/run", post(lab_api::run))
+                .route("/sweep", post(lab_api::start_sweep))
+                .route(
+                    "/sweep/{id}",
+                    get(lab_api::sweep_status).delete(lab_api::delete_sweep),
+                )
+                .layer(axum::extract::DefaultBodyLimit::max(16 << 20)),
         )
         .fallback(assets::serve)
         .layer(axum::middleware::from_fn_with_state(

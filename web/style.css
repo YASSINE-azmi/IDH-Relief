@@ -58,3 +58,18 @@ video { max-width: 100%; }
 .report { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; }
 .report dt { color: var(--muted); }
 .report dd { margin: 0; overflow-wrap: anywhere; }
+
+.report[data-ok="true"] dd:first-of-type { color: var(--ok); font-weight: 600; }
+.report[data-ok="false"] dd:first-of-type { color: var(--bad); font-weight: 600; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.75rem; align-items: end; margin-block: 0.5rem; }
+canvas { max-width: 100%; height: auto; background: #fff; }
+canvas.pixel { image-rendering: pixelated; }
+.pictures { display: flex; flex-wrap: wrap; gap: 1rem; }
+.pictures canvas { max-height: 22rem; }
+figure { margin: 0; }
+figcaption { color: var(--muted); font-size: 0.9rem; }
+.chart svg { width: 100%; max-width: 40rem; font-size: 11px; fill: var(--muted); }
+.chart .gridline { stroke: var(--line); }
+.chart .series { fill: none; stroke: var(--accent); stroke-width: 2; }
+.chart .dot { fill: var(--accent); }
+progress { min-width: 10rem; }

@@ -14,6 +14,7 @@ pub mod cli;
 pub mod crypto;
 mod error;
 pub mod keys;
+pub mod lab;
 pub mod operation;
 pub mod pdf;
 pub mod scan;
@@ -46,7 +47,7 @@ pub fn run(args: cli::Args) -> Result<()> {
         }) => make_card_cmd(&operation, &record, image.as_deref(), &tier, &out),
         Some(cli::Command::Scan { operation, photos }) => scan_cmd(&operation, &photos),
         Some(cli::Command::Read { operation, photo }) => read_cmd(&operation, &photo),
-        Some(cli::Command::Lab { .. }) => Err(not_yet()),
+        Some(cli::Command::Lab { params }) => lab_cmd(&params),
     }
 }
 
@@ -166,6 +167,16 @@ fn read_cmd(folder: &std::path::Path, photo: &std::path::Path) -> Result<()> {
     Ok(())
 }
 
+/// Runs one lab trial and prints its report as JSON.
+fn lab_cmd(params: &std::path::Path) -> Result<()> {
+    let p: lab::LabParams = serde_json::from_str(&std::fs::read_to_string(params)?)
+        .map_err(|e| Error::InvalidInput(format!("{}: {e}", params.display())))?;
+    let json = serde_json::to_string_pretty(&lab::run(&p)?)
+        .map_err(|e| Error::InvalidInput(e.to_string()))?;
+    println!("{json}");
+    Ok(())
+}
+
 fn open_or_create(folder: &std::path::Path) -> Result<operation::Operation> {
     match operation::Operation::open(folder) {
         Err(Error::NotFound(_)) => {
@@ -179,8 +190,4 @@ fn open_or_create(folder: &std::path::Path) -> Result<operation::Operation> {
         }
         other => other,
     }
-}
-
-fn not_yet() -> Error {
-    Error::InvalidInput("not implemented yet".into())
 }

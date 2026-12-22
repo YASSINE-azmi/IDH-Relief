@@ -2,6 +2,7 @@
 
 use super::{AppState, lock};
 use crate::card::{Record, short_id};
+use crate::crypto::sha256_hex;
 use crate::scan::{Found, ScanSummary, scan_bytes};
 use crate::store::{CardStore, Source};
 use crate::{Error, Result};
@@ -11,7 +12,6 @@ use axum::extract::multipart::MultipartError;
 use axum::extract::{Multipart, State};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 /// A found card as JSON. The record is sealed, so only the envelope's
 /// public fields appear.
@@ -24,7 +24,7 @@ pub(super) fn found_json(f: &Found) -> Value {
         "ecc": format!("{:?}", f.ecc),
         "corrected": f.corrected,
         "erasures": f.erasures,
-        "envelope_sha256": Sha256::digest(&f.envelope_bytes).iter().map(|b| format!("{b:02x}")).collect::<String>(),
+        "envelope_sha256": sha256_hex(&f.envelope_bytes),
     })
 }
 

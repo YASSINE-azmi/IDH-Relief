@@ -1,6 +1,6 @@
 // The app's backend for the shared scanner and lab modules: everything runs
 // natively on this laptop, behind the local API.
-import { api } from './api.js';
+import { api, post } from './api.js';
 
 const utf8b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 
@@ -27,6 +27,22 @@ const reports = (r) => r.found.map((f) => report(f, r.ms));
 export function createHttpBackend() {
   return {
     caps: { maxTrials: 500, maxTrialsHighVersion: 500, defaultVersion: 40 },
+    encode: (input, version, ecc) => post('/api/lab/encode', { input, version, ecc }),
+    run: (params) => post('/api/lab/run', params),
+    async sweep(params, param, range, steps, trials, onProgress, signal) {
+      const { id } = await post('/api/lab/sweep', { params, param, range, steps, trials });
+      const path = `/api/lab/sweep/${id}`;
+      let shown = 0;
+      let done = false;
+      while (!done && !signal?.aborted) {
+        const r = await api(path);
+        done = r.done;
+        for (const point of r.points.slice(shown)) onProgress?.({ done: ++shown, total: r.total, point });
+        if (!done) await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      // Stops the sweep if it still runs, and returns the points it finished.
+      return api(path, { method: 'DELETE' });
+    },
     async decodeFrame(blob) {
       return reports(await api('/api/scan/frame', { method: 'POST', headers: { 'Content-Type': blob.type || 'image/jpeg' }, body: blob }));
     },

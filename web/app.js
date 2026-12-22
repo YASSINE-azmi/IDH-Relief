@@ -2,6 +2,7 @@ import { api, token } from './api.js';
 import { createHttpBackend } from './backend-http.js';
 import { mountCards } from './cards.js';
 import { mountList } from './list.js';
+import { mountLab } from './shared/lab.js';
 import { mountScanner } from './shared/scanner.js';
 import { mountOperation } from './operation.js';
 
@@ -47,5 +48,7 @@ if (conn.dataset.ok === 'true') {
   const reloadList = mountList(document.getElementById('panel-scan'));
   document.getElementById('tab-scan').addEventListener('click', reloadList);
   document.getElementById('panel-scan').addEventListener('change', () => setTimeout(reloadList, 1500));
+  document.getElementById('panel-lab').replaceChildren();
+  mountLab(document.getElementById('panel-lab'), backend);
   await mountOperation();
 }

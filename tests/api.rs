@@ -383,3 +383,84 @@ async fn scanned_card_appears_in_the_list_after_unlock() {
     let (_, list) = send(&app, "GET", "/api/cards", "").await;
     assert!(list.contains(r#""cards":[]"#), "{list}");
 }
+
+const LAB_PARAMS: &str =
+    r#"{"input":{"bytes_b64":"aGVsbG8="},"version":1,"ecc":"M","distortion":{},"seed":0}"#;
+
+async fn json(app: &axum::Router, method: &str, path: &str, body: &str) -> serde_json::Value {
+    let (s, body) = send(app, method, path, body).await;
+    assert_eq!(s, StatusCode::OK, "{method} {path}: {body}");
+    serde_json::from_str(&body).unwrap()
+}
+
+#[tokio::test]
+async fn lab_encodes_and_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = router(state(dir.path()));
+    let r = json(&app, "POST", "/api/lab/run", LAB_PARAMS).await;
+    assert_eq!(r["bit_exact"], true);
+    let r = json(&app, "POST", "/api/lab/encode", LAB_PARAMS).await;
+    assert_eq!(r["version"], 1);
+    let side = (r["modules"].as_u64().unwrap() + 8) * 4;
+    assert_eq!(r["image"]["width"], side);
+    let bad = LAB_PARAMS.replace("\"M\"", "\"Z\"");
+    let (s, _) = send(&app, "POST", "/api/lab/run", &bad).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    // Over the default 2 MB limit but under the lab's: read, then refused as too large for a code.
+    let big = LAB_PARAMS.replace("aGVsbG8=", &"AAAA".repeat(1 << 20));
+    let (s, _) = send(&app, "POST", "/api/lab/run", &big).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn lab_sweep_job_finishes_and_is_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = router(state(dir.path()));
+    let body = format!(
+        r#"{{"params":{LAB_PARAMS},"param":"tilt_deg","range":[0,10],"steps":2,"trials":3}}"#
+    );
+    let id = json(&app, "POST", "/api/lab/sweep", &body).await["id"].clone();
+    let path = format!("/api/lab/sweep/{id}");
+    let r = loop {
+        let r = json(&app, "GET", &path, "").await;
+        if r["done"] == true {
+            break r;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    };
+    assert_eq!(r["points"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        (&r["total"], &r["points"][0]["trials"]),
+        (&2.into(), &3.into())
+    );
+    json(&app, "DELETE", &path, "").await;
+    let (s, _) = send(&app, "GET", &path, "").await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn lab_sweep_reports_a_bad_range_and_can_be_cancelled() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = router(state(dir.path()));
+    let sweep = |to: u32, trials: u32| {
+        format!(
+            r#"{{"params":{LAB_PARAMS},"param":"tilt_deg","range":[0,{to}],"steps":20,"trials":{trials}}}"#
+        )
+    };
+    let id = json(&app, "POST", "/api/lab/sweep", &sweep(90, 1)).await["id"].clone();
+    let path = format!("/api/lab/sweep/{id}");
+    let (s, body) = loop {
+        let (s, body) = send(&app, "GET", &path, "").await;
+        if s != StatusCode::OK {
+            break (s, body);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    };
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert!(body.contains("tilt_deg"), "{body}");
+
+    let id = json(&app, "POST", "/api/lab/sweep", &sweep(60, 25)).await["id"].clone();
+    let r = json(&app, "DELETE", &format!("/api/lab/sweep/{id}"), "").await;
+    assert_eq!(r["cancelled"], true);
+    assert!(r["points"].as_array().unwrap().len() < 20);
+}
