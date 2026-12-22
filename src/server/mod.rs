@@ -1,19 +1,24 @@
 //! The local web server: binds `127.0.0.1` only and guards every request.
 
 mod assets;
+mod keys_api;
 mod security;
 
+use crate::keys::UnlockedKeys;
 use crate::operation::Operation;
 use crate::{Error, Result};
-use axum::routing::get;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// Shared server state.
 #[derive(Debug, Clone)]
 pub struct AppState {
     op: Arc<Mutex<Operation>>,
+    keys: Arc<Mutex<Option<UnlockedKeys>>>,
     token: String,
     port: u16,
 }
@@ -25,6 +30,7 @@ impl AppState {
     pub fn new(op: Operation, token: String, port: u16) -> Self {
         Self {
             op: Arc::new(Mutex::new(op)),
+            keys: Arc::new(Mutex::new(None)),
             token,
             port,
         }
@@ -41,12 +47,43 @@ impl AppState {
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(health))
+        .route(
+            "/api/operation",
+            get(keys_api::status).post(keys_api::update_operation),
+        )
+        .route("/api/keys/create", post(keys_api::create))
+        .route("/api/keys/unlock", post(keys_api::unlock))
+        .route("/api/keys/lock", post(keys_api::lock_keys))
+        .route("/api/keys/public", get(keys_api::public))
+        .route("/api/keys/import", post(keys_api::import))
         .fallback(assets::serve)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             security::guard,
         ))
         .with_state(state)
+}
+
+/// Locks a mutex; a panic in another request never wedges the server.
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl IntoResponse for Error {
+    fn into_response(self) -> Response {
+        let status = match &self {
+            Self::BadPassphrase => StatusCode::UNAUTHORIZED,
+            Self::Locked => StatusCode::LOCKED,
+            Self::NotFound(_) => StatusCode::NOT_FOUND,
+            Self::InvalidInput(_) | Self::NotACard | Self::Codec(_) => StatusCode::BAD_REQUEST,
+            Self::Io(_) | Self::Crypto(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        (
+            status,
+            Json(serde_json::json!({ "error": self.to_string() })),
+        )
+            .into_response()
+    }
 }
 
 async fn health() -> Json<serde_json::Value> {

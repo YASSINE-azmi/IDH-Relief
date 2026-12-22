@@ -1,0 +1,174 @@
+//! The operation's keypair: the secret key lives in `private.key`, encrypted
+//! with a passphrase (age, scrypt), and is unlocked once per session.
+
+use crate::crypto::{self, PublicKey, SecretKey};
+use crate::operation::{Operation, write_atomic};
+use crate::{Error, Result};
+use age::secrecy::SecretString;
+use std::path::Path;
+
+const PRIVATE_FILE: &str = "private.key";
+const PUBLIC_HEADER: &str = "IDH Relief public key";
+
+/// The unlocked keypair, held in memory only.
+#[derive(Debug)]
+pub struct UnlockedKeys {
+    /// The public key.
+    pub public: PublicKey,
+    secret: SecretKey,
+}
+
+impl UnlockedKeys {
+    /// Opens a sealed card.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Crypto`] if it wasn't sealed to this key or was changed.
+    pub fn open(&self, sealed: &[u8]) -> Result<Vec<u8>> {
+        crypto::open(&self.secret, sealed)
+    }
+}
+
+/// Whether `op` has a private key file.
+#[must_use]
+pub fn has_private_key(op: &Operation) -> bool {
+    op.root.join(PRIVATE_FILE).exists()
+}
+
+fn passphrase(text: &str) -> Result<SecretString> {
+    if text.is_empty() {
+        return Err(Error::InvalidInput("the passphrase is empty".into()));
+    }
+    Ok(SecretString::from(text.to_owned()))
+}
+
+/// Creates the operation's keypair, writes `private.key` encrypted with
+/// `passphrase`, and stores the public key in the operation's settings.
+///
+/// # Errors
+///
+/// [`Error::InvalidInput`] if keys already exist (they are never replaced:
+/// that would make every card sealed to them unreadable) or the passphrase is
+/// empty; [`Error::Io`] if the files can't be written.
+pub fn create_keys(op: &mut Operation, passphrase_text: &str) -> Result<PublicKey> {
+    if has_private_key(op) {
+        return Err(Error::InvalidInput(
+            "this operation already has keys".into(),
+        ));
+    }
+    if op.settings.public_key_b64.is_some() {
+        return Err(Error::InvalidInput(
+            "this operation uses an imported public key; it can't also have its own keys".into(),
+        ));
+    }
+    let pass = passphrase(passphrase_text)?;
+    let (public, secret) = crypto::generate();
+    let recipient = age::scrypt::Recipient::new(pass);
+    let encrypted = age::encrypt(&recipient, &secret.0.to_bytes())
+        .map_err(|_| Error::Crypto("cannot encrypt the private key"))?;
+    write_atomic(&op.root.join(PRIVATE_FILE), &encrypted)?;
+    op.settings.public_key_b64 = Some(public.to_b64());
+    op.save()?;
+    Ok(public)
+}
+
+/// Unlocks the private key with `passphrase`.
+///
+/// # Errors
+///
+/// [`Error::NotFound`] if the operation has no private key,
+/// [`Error::BadPassphrase`] if the passphrase is wrong, or [`Error::Crypto`]
+/// if the key file is damaged or doesn't match the operation's public key.
+pub fn unlock(op: &Operation, passphrase_text: &str) -> Result<UnlockedKeys> {
+    let encrypted = match std::fs::read(op.root.join(PRIVATE_FILE)) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(Error::NotFound(
+                "this operation has no private key yet".into(),
+            ));
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let identity = age::scrypt::Identity::new(passphrase(passphrase_text)?);
+    let bytes = age::decrypt(&identity, &encrypted).map_err(|e| match e {
+        age::DecryptError::DecryptionFailed | age::DecryptError::NoMatchingKeys => {
+            Error::BadPassphrase
+        }
+        _ => Error::Crypto("the private key file is damaged"),
+    })?;
+    let bytes: [u8; 32] = bytes
+        .try_into()
+        .map_err(|_| Error::Crypto("the private key file is damaged"))?;
+    let secret = SecretKey(crypto_box::SecretKey::from_bytes(bytes));
+    let public = secret.public_key();
+    if op.settings.public_key_b64.as_deref() != Some(public.to_b64().as_str()) {
+        return Err(Error::Crypto(
+            "the private key does not match this operation",
+        ));
+    }
+    Ok(UnlockedKeys { public, secret })
+}
+
+/// The operation's public key, if it has one.
+///
+/// # Errors
+///
+/// [`Error::InvalidInput`] if the stored key is malformed.
+pub fn public_key(op: &Operation) -> Result<Option<PublicKey>> {
+    op.settings
+        .public_key_b64
+        .as_deref()
+        .map(PublicKey::from_b64)
+        .transpose()
+}
+
+/// Writes the public key file (a header line and the base64 key), for
+/// copying to other card-issuing laptops.
+///
+/// # Errors
+///
+/// [`Error::NotFound`] if the operation has no key yet, or [`Error::Io`].
+pub fn export_public(op: &Operation, to: &Path) -> Result<()> {
+    let pk = public_key(op)?.ok_or_else(|| Error::NotFound("no public key yet".into()))?;
+    std::fs::write(to, public_file_text(&pk))?;
+    Ok(())
+}
+
+/// The contents of a public key file.
+#[must_use]
+pub fn public_file_text(pk: &PublicKey) -> String {
+    format!("{PUBLIC_HEADER}\n{}\n", pk.to_b64())
+}
+
+/// Reads a public key file and makes this operation seal cards to it.
+///
+/// # Errors
+///
+/// [`Error::InvalidInput`] if the file isn't a public key file, or if this
+/// operation has its own private key with a different public key; [`Error::Io`].
+pub fn import_public(op: &mut Operation, from: &Path) -> Result<()> {
+    import_public_text(op, &std::fs::read_to_string(from)?)
+}
+
+/// As [`import_public`], from the file's text.
+///
+/// # Errors
+///
+/// As [`import_public`].
+pub fn import_public_text(op: &mut Operation, text: &str) -> Result<()> {
+    let mut lines = text.lines();
+    if lines.next().map(str::trim) != Some(PUBLIC_HEADER) {
+        return Err(Error::InvalidInput(
+            "not an IDH Relief public key file".into(),
+        ));
+    }
+    let pk = PublicKey::from_b64(lines.next().unwrap_or_default())?;
+    if has_private_key(op) && op.settings.public_key_b64.as_deref() != Some(pk.to_b64().as_str()) {
+        return Err(Error::InvalidInput(
+            "this operation has its own keys; importing another public key would orphan them"
+                .into(),
+        ));
+    }
+    op.settings.public_key_b64 = Some(pk.to_b64());
+    op.save()
+}

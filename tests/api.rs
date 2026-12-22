@@ -117,3 +117,91 @@ async fn serves_index_and_assets() {
         StatusCode::NOT_FOUND
     );
 }
+
+async fn send(app: &axum::Router, method: &str, path: &str, body: &str) -> (StatusCode, String) {
+    let req = Request::builder()
+        .method(method)
+        .uri(path)
+        .header("host", HOST_OK)
+        .header("x-relief-token", TOKEN)
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_owned()))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = axum::body::to_bytes(res.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+#[tokio::test]
+async fn unlock_rejects_wrong_passphrase() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = router(state(dir.path()));
+    let (s, _) = send(&app, "POST", "/api/keys/unlock", r#"{"passphrase":"x"}"#).await;
+    assert_eq!(s, StatusCode::NOT_FOUND, "no keys yet");
+    let (s, body) = send(
+        &app,
+        "POST",
+        "/api/keys/create",
+        r#"{"passphrase":"correct horse"}"#,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{body}");
+    let (s, body) = send(
+        &app,
+        "POST",
+        "/api/keys/unlock",
+        r#"{"passphrase":"wrong"}"#,
+    )
+    .await;
+    assert_eq!(
+        (s, body.as_str()),
+        (StatusCode::UNAUTHORIZED, r#"{"error":"bad passphrase"}"#)
+    );
+}
+
+#[tokio::test]
+async fn keys_create_unlock_lock_flow() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = router(state(dir.path()));
+    let (_, body) = send(&app, "GET", "/api/operation", "").await;
+    assert!(
+        body.contains(r#""has_private_key":false"#) && body.contains(r#""unlocked":false"#),
+        "{body}"
+    );
+    send(&app, "POST", "/api/keys/create", r#"{"passphrase":"pw"}"#).await;
+    let (s, body) = send(&app, "POST", "/api/keys/unlock", r#"{"passphrase":"pw"}"#).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(body.contains(r#""unlocked":true"#), "{body}");
+    let (_, body) = send(&app, "POST", "/api/keys/lock", "").await;
+    assert!(body.contains(r#""unlocked":false"#), "{body}");
+    let (s, text) = send(&app, "GET", "/api/keys/public", "").await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(text.starts_with("IDH Relief public key\n"));
+    let (s, body) = send(
+        &app,
+        "POST",
+        "/api/operation",
+        r#"{"name":"Flood 26","issuer":"Shelter 9"}"#,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(body.contains("Shelter 9"));
+}
+
+#[tokio::test]
+async fn import_public_key_text() {
+    let issuer_dir = tempfile::tempdir().unwrap();
+    let mut issuer = Operation::create(issuer_dir.path(), "A", "B").unwrap();
+    let pk = idh_relief::keys::create_keys(&mut issuer, "pw").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let app = router(state(dir.path()));
+    let text = idh_relief::keys::public_file_text(&pk);
+    let (s, body) = send(&app, "POST", "/api/keys/import", &text).await;
+    assert_eq!(s, StatusCode::OK, "{body}");
+    assert!(body.contains(&pk.to_b64()));
+    let (s, _) = send(&app, "POST", "/api/keys/import", "not a key").await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+}

@@ -1,22 +1,5 @@
-// The page gets its API token from the launch URL's fragment (never sent to
-// the server in a URL), keeps it for this tab only, and removes it from the
-// address bar.
-const fromUrl = new URLSearchParams(location.hash.slice(1)).get('token');
-if (fromUrl) {
-  sessionStorage.setItem('relief-token', fromUrl);
-  history.replaceState(null, '', location.pathname);
-}
-const token = sessionStorage.getItem('relief-token');
-
-/** Calls the local API with the token; throws with the server's message on failure. */
-export async function api(path, options = {}) {
-  const res = await fetch(path, { ...options, headers: { ...options.headers, 'X-Relief-Token': token ?? '' } });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `${res.status} ${res.statusText}`);
-  }
-  return res.headers.get('content-type')?.includes('json') ? res.json() : res;
-}
+import { api, token } from './api.js';
+import { mountOperation } from './operation.js';
 
 // Tabs: selection follows focus; arrow keys, Home and End move between tabs.
 const tabs = [...document.querySelectorAll('[role="tab"]')];
@@ -52,4 +35,4 @@ try {
     : 'Open the link IDH Relief printed when it started (it carries a one-time key).';
   conn.dataset.ok = 'false';
 }
-document.getElementById('op-summary').textContent = 'Operation details appear here.';
+if (conn.dataset.ok === 'true') await mountOperation();

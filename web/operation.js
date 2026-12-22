@@ -1,0 +1,67 @@
+// The Operation screen: name and issuer, and the operation's keys.
+import { api, download, post } from './api.js';
+
+const $ = (id) => document.getElementById(id);
+
+function show(s) {
+  $('op-name').value = s.name;
+  $('op-issuer').value = s.issuer;
+  const haveKeys = s.has_private_key;
+  const imported = !haveKeys && s.public_key;
+  $('keys-state').textContent = haveKeys
+    ? (s.unlocked ? 'Keys: unlocked — cards can be read on this laptop.' : 'Keys: locked — enter the passphrase to read cards.')
+    : imported
+      ? 'Public key imported: this laptop can make cards but not read them.'
+      : 'No keys yet: create them, or import the public key from the laptop that reads cards.';
+  $('keys-state').dataset.state = haveKeys ? (s.unlocked ? 'unlocked' : 'locked') : 'none';
+  $('keys-create').hidden = haveKeys || imported;
+  $('keys-unlock').hidden = !haveKeys || s.unlocked;
+  $('keys-lock').hidden = !s.unlocked;
+  $('keys-export').hidden = !s.public_key;
+  $('keys-import').hidden = haveKeys;
+}
+
+async function run(statusEl, f) {
+  statusEl.textContent = 'Working…';
+  try {
+    const s = await f();
+    if (s?.name !== undefined) show(s);
+    statusEl.textContent = '';
+    return true;
+  } catch (e) {
+    statusEl.textContent = `Error: ${e.message}`;
+    return false;
+  }
+}
+
+export async function mountOperation() {
+  $('op-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    run($('op-status'), () => post('/api/operation', { name: $('op-name').value, issuer: $('op-issuer').value }));
+  });
+  $('keys-create').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if ($('new-pass').value !== $('new-pass2').value) {
+      $('keys-status').textContent = 'The passphrases differ.';
+      return;
+    }
+    const ok = await run($('keys-status'), async () => {
+      await post('/api/keys/create', { passphrase: $('new-pass').value });
+      return post('/api/keys/unlock', { passphrase: $('new-pass').value });
+    });
+    if (ok) e.target.reset();
+  });
+  $('keys-unlock').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (await run($('keys-status'), () => post('/api/keys/unlock', { passphrase: $('pass').value }))) e.target.reset();
+  });
+  $('keys-lock').addEventListener('click', () => run($('keys-status'), () => post('/api/keys/lock')));
+  $('keys-export').addEventListener('click', () => run($('keys-status'), () => download('/api/keys/public', 'idh-relief-public.key')));
+  $('keys-import-file').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    await run($('keys-status'), async () => api('/api/keys/import', { method: 'POST', body: await f.text() }));
+    e.target.value = '';
+  });
+  await run($('op-status'), () => api('/api/operation'));
+}

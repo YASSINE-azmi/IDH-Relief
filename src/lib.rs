@@ -10,7 +10,9 @@
 #![warn(missing_docs)]
 
 pub mod cli;
+pub mod crypto;
 mod error;
+pub mod keys;
 pub mod operation;
 pub mod server;
 
@@ -29,9 +31,9 @@ pub fn run(args: cli::Args) -> Result<()> {
             port,
             no_browser,
         }) => serve(&operation, port, !no_browser),
+        Some(cli::Command::Keygen { operation }) => keygen(&operation),
         Some(
-            cli::Command::Keygen { .. }
-            | cli::Command::MakeCard { .. }
+            cli::Command::MakeCard { .. }
             | cli::Command::Scan { .. }
             | cli::Command::Read { .. }
             | cli::Command::Lab { .. },
@@ -42,17 +44,39 @@ pub fn run(args: cli::Args) -> Result<()> {
 /// Opens the operation in `folder`, creating it there if it doesn't exist,
 /// and serves it until the process stops.
 fn serve(folder: &std::path::Path, port: u16, open_browser: bool) -> Result<()> {
-    let op = match operation::Operation::open(folder) {
+    let op = open_or_create(folder)?;
+    tokio::runtime::Runtime::new()?.block_on(server::serve(op, port, open_browser))
+}
+
+/// Creates the operation's keys, reading the passphrase from the
+/// `IDH_RELIEF_PASSPHRASE` environment variable or the first line of stdin.
+fn keygen(folder: &std::path::Path) -> Result<()> {
+    let mut op = open_or_create(folder)?;
+    let passphrase = match std::env::var("IDH_RELIEF_PASSPHRASE") {
+        Ok(p) => p,
+        Err(_) => {
+            eprintln!("Passphrase for the private key (it can't be recovered if lost):");
+            let mut line = String::new();
+            std::io::stdin().read_line(&mut line)?;
+            line.trim_end_matches(['\r', '\n']).to_owned()
+        }
+    };
+    let pk = keys::create_keys(&mut op, &passphrase)?;
+    println!("Keys created. Public key: {}", pk.to_b64());
+    Ok(())
+}
+
+fn open_or_create(folder: &std::path::Path) -> Result<operation::Operation> {
+    match operation::Operation::open(folder) {
         Err(Error::NotFound(_)) => {
             let name = std::fs::canonicalize(folder)
                 .ok()
                 .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
                 .unwrap_or_else(|| "Operation".into());
-            operation::Operation::create(folder, &name, "")?
+            operation::Operation::create(folder, &name, "")
         }
-        other => other?,
-    };
-    tokio::runtime::Runtime::new()?.block_on(server::serve(op, port, open_browser))
+        other => other,
+    }
 }
 
 fn not_yet() -> Error {

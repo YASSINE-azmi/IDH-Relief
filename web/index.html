@@ -20,7 +20,35 @@
       <button type="button" role="tab" id="tab-lab" aria-selected="false" tabindex="-1">Lab</button>
     </div>
     <section role="tabpanel" aria-labelledby="tab-operation" id="panel-operation">
-      <div class="card"><h2>Operation</h2><p id="op-summary" class="hint">Loading…</p></div>
+      <div class="card">
+        <h2>Operation</h2>
+        <form id="op-form" class="row">
+          <label class="field"><span>Name</span><input id="op-name" required maxlength="100"></label>
+          <label class="field"><span>Issuer (printed on cards: team, clinic or shelter)</span><input id="op-issuer" maxlength="60"></label>
+          <button type="submit">Save</button>
+        </form>
+        <p id="op-status" class="status" role="status"></p>
+      </div>
+      <div class="card">
+        <h2>Keys</h2>
+        <p id="keys-state" class="status" role="status"></p>
+        <form id="keys-create" class="row" hidden>
+          <label class="field"><span>New passphrase</span><input id="new-pass" type="password" autocomplete="new-password" required minlength="8"></label>
+          <label class="field"><span>Repeat it</span><input id="new-pass2" type="password" autocomplete="new-password" required minlength="8"></label>
+          <button type="submit">Create keys</button>
+        </form>
+        <form id="keys-unlock" class="row" hidden>
+          <label class="field"><span>Passphrase</span><input id="pass" type="password" autocomplete="current-password" required></label>
+          <button type="submit">Unlock</button>
+        </form>
+        <div class="row">
+          <button type="button" id="keys-lock" hidden>Lock</button>
+          <button type="button" id="keys-export" hidden>Export public key</button>
+          <label class="field" id="keys-import" hidden><span>Import a public key file</span><input id="keys-import-file" type="file" accept=".key,text/plain"></label>
+        </div>
+        <p class="hint">The passphrase can't be recovered: if it is lost, cards sealed to these keys can't be read.</p>
+        <p id="keys-status" class="status" role="status"></p>
+      </div>
     </section>
     <section role="tabpanel" aria-labelledby="tab-cards" id="panel-cards" hidden>
       <div class="card"><h2>Cards</h2><p class="hint">Make person and household cards here.</p></div>
