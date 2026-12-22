@@ -103,7 +103,7 @@ pub(crate) fn install(op: &mut Operation, new: &NewKeys) -> Result<PublicKey> {
     // Private key first: after a power cut between the two, unlocking restores
     // the public key, but a public key alone would make cards nobody can read.
     let private = op.root.join(PRIVATE_FILE);
-    write_atomic(&private, &new.encrypted)?;
+    write_new(&private, &new.encrypted)?;
     op.settings.public_key_b64 = Some(new.public.to_b64());
     if let Err(e) = op.save() {
         op.settings.public_key_b64 = None;
@@ -111,6 +111,23 @@ pub(crate) fn install(op: &mut Operation, new: &NewKeys) -> Result<PublicKey> {
         return Err(e);
     }
     Ok(new.public.clone())
+}
+
+/// Writes `data` whole to `path`, and refuses if the file exists: another
+/// process may have made its key since the check.
+fn write_new(path: &Path, data: &[u8]) -> Result<()> {
+    let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
+    write_atomic(&tmp, data)?;
+    let linked = match std::fs::hard_link(&tmp, path) {
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(Error::InvalidInput(
+            "this operation already has a private key".into(),
+        )),
+        // Some USB sticks (FAT, exFAT) have no links.
+        Err(_) => std::fs::rename(&tmp, path).map_err(Into::into),
+        Ok(()) => Ok(()),
+    };
+    let _ = std::fs::remove_file(&tmp);
+    linked
 }
 
 /// Unlocks the private key with `passphrase`.
@@ -241,5 +258,15 @@ mod tests {
             Err(Error::InvalidInput(_))
         ));
         assert!(!has_private_key(&op) && op.settings.public_key_b64.is_none());
+    }
+
+    #[test]
+    fn write_new_never_replaces_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(PRIVATE_FILE);
+        write_new(&path, b"first").unwrap();
+        assert!(write_new(&path, b"second").is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"first");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 }
