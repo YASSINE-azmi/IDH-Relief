@@ -19,3 +19,15 @@ Each entry records a choice made while building IDH Relief and the reason for it
 **Decision:** new keys need a passphrase of at least 8 characters, enforced by the library, so the web interface and `keygen` apply the same rule.
 
 **Rationale:** the passphrase is the only protection of the private key file; a minimum keeps out the shortest guesses without getting in the way of a memorable phrase.
+
+## D4 — Card PDFs written directly, the code embedded as its module grid (2026-12-22)
+
+**Decision:** card PDFs are written by a small built-in writer (one page, uncompressed, the standard Helvetica font) instead of a PDF library. The code is embedded as an image with one pixel per module, which the PDF scales to the chosen module size (0.55–0.65 mm) with interpolation off. Before the PDF is written, the embedded pixels are read back and must decode to the card's payload.
+
+**Rationale:** a scaled module grid prints every module as a sharp square at any printer resolution, and keeps a version 80 card to about 120 KB where a 600 dpi bitmap would be about 20 MB. The page needs only an image, a few lines of text and a color band, which a few dozen lines produce, and the uncompressed output lets the tests confirm that no personal data is printed.
+
+## D5 — Uploaded images are decoded with size limits (2026-12-22)
+
+**Decision:** uploaded portraits and medical images are decoded with limits of 10,000 pixels per side and 512 MB of memory; larger files are refused with a clear error. The card endpoint accepts request bodies up to 16 MB.
+
+**Rationale:** phone photos are large, but a crafted file could claim enormous dimensions and exhaust memory while decoding; the limits admit every real photo and stop that.

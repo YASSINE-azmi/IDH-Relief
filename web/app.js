@@ -1,4 +1,5 @@
 import { api, token } from './api.js';
+import { mountCards } from './cards.js';
 import { mountOperation } from './operation.js';
 
 // Tabs: selection follows focus; arrow keys, Home and End move between tabs.
@@ -35,4 +36,7 @@ try {
     : 'Open the link IDH Relief printed when it started (it carries a one-time key).';
   conn.dataset.ok = 'false';
 }
-if (conn.dataset.ok === 'true') await mountOperation();
+if (conn.dataset.ok === 'true') {
+  mountCards();
+  await mountOperation();
+}

@@ -15,7 +15,9 @@ pub mod crypto;
 mod error;
 pub mod keys;
 pub mod operation;
+pub mod pdf;
 pub mod server;
+pub mod studio;
 
 pub use error::{Error, Result};
 
@@ -33,12 +35,16 @@ pub fn run(args: cli::Args) -> Result<()> {
             no_browser,
         }) => serve(&operation, port, !no_browser),
         Some(cli::Command::Keygen { operation }) => keygen(&operation),
-        Some(
-            cli::Command::MakeCard { .. }
-            | cli::Command::Scan { .. }
-            | cli::Command::Read { .. }
-            | cli::Command::Lab { .. },
-        ) => Err(not_yet()),
+        Some(cli::Command::MakeCard {
+            operation,
+            record,
+            image,
+            tier,
+            out,
+        }) => make_card_cmd(&operation, &record, image.as_deref(), &tier, &out),
+        Some(cli::Command::Scan { .. } | cli::Command::Read { .. } | cli::Command::Lab { .. }) => {
+            Err(not_yet())
+        }
     }
 }
 
@@ -66,6 +72,49 @@ fn keygen(folder: &std::path::Path) -> Result<()> {
     };
     let pk = keys::create_keys(&mut op, &passphrase)?;
     println!("Keys created. Public key: {}", pk.to_b64());
+    Ok(())
+}
+
+/// Makes a card PDF from a record JSON file (`{"Person": {...}}` or
+/// `{"Household": {...}}`) and an optional image.
+fn make_card_cmd(
+    folder: &std::path::Path,
+    record: &std::path::Path,
+    image: Option<&std::path::Path>,
+    tier: &str,
+    out: &std::path::Path,
+) -> Result<()> {
+    let op = operation::Operation::open(folder)?;
+    let record: card::Record = serde_json::from_str(&std::fs::read_to_string(record)?)
+        .map_err(|e| Error::InvalidInput(format!("{}: {e}", record.display())))?;
+    let tier = match tier {
+        "standard" => card::Tier::Standard,
+        "full" => card::Tier::Full,
+        other => {
+            return Err(Error::InvalidInput(format!(
+                "unknown tier {other}; use standard or full"
+            )));
+        }
+    };
+    let image = image
+        .map(|p| studio::load_image(&std::fs::read(p)?))
+        .transpose()?;
+    // The CLI stores portraits; medical images go through the web interface.
+    let kind = card::ImageKind::Portrait;
+    let made = studio::make_card(&op, record, image.as_ref().map(|i| (i, kind)), tier)?;
+    std::fs::write(out, &made.pdf)?;
+    let r = &made.result;
+    println!(
+        "{} → {} (version {}{})",
+        r.card.short_id,
+        out.display(),
+        r.card.version,
+        r.image_side
+            .map_or(String::new(), |s| format!(", image {s}×{s} px"))
+    );
+    if let Some(s) = r.suggestion {
+        println!("The image didn't fit: {s:?}");
+    }
     Ok(())
 }
 

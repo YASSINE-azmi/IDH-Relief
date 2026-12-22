@@ -55,6 +55,55 @@ impl Tier {
     }
 }
 
+/// Unix time of 2026-01-01 00:00 UTC, the epoch of card times.
+const CARD_EPOCH_UNIX: u64 = 1_767_225_600;
+
+/// Now, in minutes since 2026-01-01 UTC (the unit of card times).
+#[must_use]
+pub fn now_min() -> u32 {
+    let unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    u32::try_from(unix.saturating_sub(CARD_EPOCH_UNIX) / 60).unwrap_or(u32::MAX)
+}
+
+/// A fresh random card id.
+///
+/// # Errors
+///
+/// [`crate::Error::Crypto`] if the system's random source fails.
+pub fn new_card_id() -> crate::Result<u64> {
+    let mut b = [0u8; 8];
+    getrandom::fill(&mut b).map_err(|_| crate::Error::Crypto("no random source"))?;
+    Ok(u64::from_le_bytes(b))
+}
+
+impl Record {
+    /// Stamps a new record for issuing: a fresh id, the current time and the
+    /// operation's issuer label.
+    ///
+    /// # Errors
+    ///
+    /// As [`new_card_id`].
+    pub fn stamp(&mut self, issuer: &str) -> crate::Result<()> {
+        let (id, now) = (new_card_id()?, now_min());
+        match self {
+            Self::Person(p) => (p.card_id, p.issued_min, p.issuer) = (id, now, issuer.into()),
+            Self::Household(h) => (h.card_id, h.issued_min, h.issuer) = (id, now, issuer.into()),
+        }
+        Ok(())
+    }
+
+    /// The triage category, for the printed color band.
+    #[must_use]
+    pub fn triage(&self) -> Option<TriageCategory> {
+        match self {
+            Self::Person(p) => p.triage.as_ref().map(|t| t.category),
+            Self::Household(_) => None,
+        }
+    }
+}
+
 const CROCKFORD: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 /// The id printed on a card: `P-` or `H-` and the 64-bit id in Crockford

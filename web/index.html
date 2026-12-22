@@ -51,7 +51,66 @@
       </div>
     </section>
     <section role="tabpanel" aria-labelledby="tab-cards" id="panel-cards" hidden>
-      <div class="card"><h2>Cards</h2><p class="hint">Make person and household cards here.</p></div>
+      <form id="card-form" class="card">
+        <h2>Make a card</h2>
+        <div class="row">
+          <label class="field"><span>Card</span>
+            <select id="c-kind"><option value="Person">Person</option><option value="Household">Household</option></select></label>
+          <label class="field"><span>Tier</span>
+            <select id="c-tier"><option value="Standard">Standard (portrait, up to version 65)</option><option value="Full">Full (larger or medical image, version 80)</option></select></label>
+        </div>
+        <fieldset id="c-person">
+          <legend>Person</legend>
+          <div class="row">
+            <label class="field"><span>Name</span><input id="p-name" maxlength="80"></label>
+            <label class="field"><span>Age</span><input id="p-age" type="number" min="0" max="130"></label>
+            <label class="field"><span>Group</span><select id="p-group"><option>Adult</option><option>Child</option><option>Elderly</option></select></label>
+            <label class="field"><span>Sex (optional)</span><input id="p-sex" maxlength="10"></label>
+            <label class="field"><span>Blood type</span><input id="p-blood" maxlength="5"></label>
+          </div>
+          <div class="row">
+            <label class="field"><span>Allergies</span><input id="p-allergies" maxlength="200"></label>
+            <label class="field"><span>Conditions</span><input id="p-conditions" maxlength="200"></label>
+            <label class="field"><span>Medications</span><input id="p-medications" maxlength="200"></label>
+          </div>
+          <div class="row">
+            <label class="field"><span>Triage</span><select id="p-triage"><option value="">None</option><option value="Immediate">Immediate (red)</option><option value="Delayed">Delayed (yellow)</option><option value="Minor">Minor (green)</option><option value="Expectant">Expectant (black)</option></select></label>
+            <label class="field"><span>Triage note</span><input id="p-triage-note" maxlength="120"></label>
+            <label class="field"><span>Relative's phone</span><input id="p-phone" maxlength="30"></label>
+          </div>
+        </fieldset>
+        <fieldset id="c-household" hidden>
+          <legend>Household</legend>
+          <div class="row">
+            <label class="field"><span>Location hint</span><input id="h-location" maxlength="120"></label>
+            <label class="field"><span>Latitude</span><input id="h-lat" type="number" step="any" min="-90" max="90"></label>
+            <label class="field"><span>Longitude</span><input id="h-lon" type="number" step="any" min="-180" max="180"></label>
+            <label class="field"><span>Contact phone</span><input id="h-phone" maxlength="30"></label>
+          </div>
+          <label class="field"><span>Members, one per line: name, age, group (Adult, Child or Elderly)</span><textarea id="h-members" rows="3"></textarea></label>
+          <div class="row">
+            <label class="field"><span>Injured: minor</span><input id="h-minor" type="number" min="0" max="255" value="0"></label>
+            <label class="field"><span>serious</span><input id="h-serious" type="number" min="0" max="255" value="0"></label>
+            <label class="field"><span>critical</span><input id="h-critical" type="number" min="0" max="255" value="0"></label>
+            <label class="field"><span>Trapped</span><input id="h-trapped" type="number" min="0" max="255" value="0"></label>
+          </div>
+          <div class="row" id="h-needs" role="group" aria-label="Needs"></div>
+        </fieldset>
+        <label class="field"><span>Note</span><textarea id="c-note" rows="2" maxlength="2000"></textarea></label>
+        <div class="row">
+          <label class="field"><span>Image (optional)</span><input id="c-image" type="file" accept="image/png,image/jpeg"></label>
+          <label class="field"><span>Image kind</span><select id="c-image-kind"><option value="Portrait">Portrait</option><option value="Medical">Medical (stored in grayscale on Full cards)</option></select></label>
+        </div>
+        <div class="row"><button type="submit">Make card</button></div>
+        <p id="c-status" class="status" role="status"></p>
+      </form>
+      <div class="card" id="c-result" hidden>
+        <h2 id="c-id"></h2>
+        <img id="c-preview" alt="The card's code" class="pixel">
+        <p id="c-info"></p>
+        <p id="c-suggestion" class="status"></p>
+        <button type="button" id="c-pdf">Download PDF</button>
+      </div>
     </section>
     <section role="tabpanel" aria-labelledby="tab-scan" id="panel-scan" hidden>
       <div class="card"><h2>Scan</h2><p class="hint">Read cards from photos or the webcam here.</p></div>

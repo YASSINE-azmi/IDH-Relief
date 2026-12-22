@@ -228,3 +228,101 @@ async fn import_public_key_text() {
     let (s, _) = send(&app, "POST", "/api/keys/import", "not a key").await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 }
+
+async fn app_with_keys() -> (tempfile::TempDir, axum::Router) {
+    let dir = tempfile::tempdir().unwrap();
+    let app = router(state(dir.path()));
+    let (s, _) = send(
+        &app,
+        "POST",
+        "/api/keys/create",
+        r#"{"passphrase":"password1"}"#,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    (dir, app)
+}
+
+const PERSON: &str = r#"{"tier":"Standard","record":{"Person":{"name":"Amina Haddad","group":"Adult","note":"near the blue mosque"}}}"#;
+
+#[tokio::test]
+async fn issued_index_has_no_personal_data() {
+    let (dir, app) = app_with_keys().await;
+    let (s, body) = send(&app, "POST", "/api/cards", PERSON).await;
+    assert_eq!(s, StatusCode::OK, "{body}");
+    assert!(
+        body.contains(r#""short_id":"P-"#) && body.contains("preview_png_b64"),
+        "{body}"
+    );
+    let index = std::fs::read_to_string(dir.path().join("issued/index.json")).unwrap();
+    assert!(index.contains("\"P-"));
+    for secret in ["Amina", "Haddad", "mosque"] {
+        assert!(!index.contains(secret));
+    }
+}
+
+#[tokio::test]
+async fn cards_need_a_public_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = router(state(dir.path()));
+    let (s, _) = send(&app, "POST", "/api/cards", PERSON).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn pdf_download_requires_token() {
+    let (_dir, app) = app_with_keys().await;
+    let (_, body) = send(&app, "POST", "/api/cards", PERSON).await;
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let path = format!("/api/cards/{}.pdf", v["short_id"].as_str().unwrap());
+    let no_token = app
+        .clone()
+        .oneshot(
+            Request::get(&path)
+                .header("host", HOST_OK)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(no_token.status(), StatusCode::UNAUTHORIZED);
+    let with = app
+        .clone()
+        .oneshot(
+            Request::get(&path)
+                .header("host", HOST_OK)
+                .header("x-relief-token", TOKEN)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(with.status(), StatusCode::OK);
+    assert_eq!(with.headers()["content-type"], "application/pdf");
+    let (s, _) = send(&app, "GET", "/api/cards/P-0000-0000-00000.pdf", "").await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn large_image_upload_is_accepted() {
+    use base64::Engine;
+    // A noisy 1600 × 1600 PNG: about 7.5 MB, 10 MB as base64.
+    let mut seed = 1u32;
+    let img = image::RgbImage::from_fn(1600, 1600, |_, _| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let b = seed.to_le_bytes();
+        image::Rgb([b[1], b[2], b[3]])
+    });
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgb8(img)
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&png);
+    assert!(b64.len() > 10_000_000);
+    let (_dir, app) = app_with_keys().await;
+    let body = format!(
+        r#"{{"tier":"Full","image_kind":"Portrait","image_b64":"{b64}","record":{{"Person":{{"name":"X"}}}}}}"#
+    );
+    let (s, resp) = send(&app, "POST", "/api/cards", &body).await;
+    assert_eq!(s, StatusCode::OK, "{}", &resp[..resp.len().min(200)]);
+}

@@ -1,0 +1,86 @@
+//! Making a card end to end: stamp the record, build the code, print the
+//! PDF and note the card in the issued index.
+
+use crate::card::{CardKind, ImageKind, Record, StudioResult, Tier, build_card};
+use crate::operation::{IssuedEntry, Operation};
+use crate::pdf::{PrintMeta, card_pdf};
+use crate::{Error, Result, keys};
+use image::RgbImage;
+
+/// Largest uploaded image side, in pixels.
+pub const MAX_IMAGE_SIDE: u32 = 10_000;
+/// Most memory an uploaded image may need while decoding.
+const MAX_IMAGE_ALLOC: u64 = 512 * 1024 * 1024;
+
+/// A card made for printing.
+#[derive(Debug, Clone)]
+pub struct MadeCard {
+    /// The card and the record as sealed.
+    pub result: StudioResult,
+    /// The print-ready PDF.
+    pub pdf: Vec<u8>,
+}
+
+/// Decodes an uploaded PNG or JPEG, refusing images so large that decoding
+/// them would exhaust memory.
+///
+/// # Errors
+///
+/// [`Error::InvalidInput`] if the bytes aren't a supported image or the
+/// image is too large.
+pub fn load_image(bytes: &[u8]) -> Result<RgbImage> {
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|e| Error::InvalidInput(format!("image: {e}")))?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_IMAGE_SIDE);
+    limits.max_image_height = Some(MAX_IMAGE_SIDE);
+    limits.max_alloc = Some(MAX_IMAGE_ALLOC);
+    reader.limits(limits);
+    Ok(reader
+        .decode()
+        .map_err(|e| Error::InvalidInput(format!("image: {e}")))?
+        .to_rgb8())
+}
+
+/// Makes a card in `op`: stamps the record with a new id, the time and the
+/// issuer label, seals it to the operation's public key, builds the code,
+/// prints the PDF and records the card in `issued/index.json`.
+///
+/// # Errors
+///
+/// [`Error::InvalidInput`] if the operation has no public key yet, or the
+/// record is too large for the tier; [`Error::Io`] if the index can't be
+/// written.
+pub fn make_card(
+    op: &Operation,
+    mut record: Record,
+    image: Option<(&RgbImage, ImageKind)>,
+    tier: Tier,
+) -> Result<MadeCard> {
+    let pk = keys::public_key(op)?.ok_or_else(|| {
+        Error::InvalidInput("create keys or import the public key before making cards".into())
+    })?;
+    record.stamp(&op.settings.issuer)?;
+    let triage = record.triage();
+    let result = build_card(record, image, tier, &pk)?;
+    let meta = PrintMeta {
+        kind_label: match result.card.kind {
+            CardKind::Person => "Person card".into(),
+            CardKind::Household => "Household card".into(),
+        },
+        issuer: op.settings.issuer.clone(),
+        triage,
+    };
+    let pdf = card_pdf(&result.card, &meta)?;
+    op.record_issued(IssuedEntry {
+        short_id: result.card.short_id.clone(),
+        card_id: result.record.card_id(),
+        kind: result.card.kind,
+        tier,
+        issued_unix: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs().try_into().unwrap_or(i64::MAX)),
+    })?;
+    Ok(MadeCard { result, pdf })
+}

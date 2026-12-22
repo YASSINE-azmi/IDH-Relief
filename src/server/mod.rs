@@ -1,6 +1,7 @@
 //! The local web server: binds `127.0.0.1` only and guards every request.
 
 mod assets;
+mod cards_api;
 mod keys_api;
 mod security;
 
@@ -12,6 +13,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// Shared server state.
@@ -19,6 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 pub struct AppState {
     op: Arc<Mutex<Operation>>,
     keys: Arc<Mutex<Option<UnlockedKeys>>>,
+    pdfs: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     token: String,
     port: u16,
 }
@@ -31,6 +34,7 @@ impl AppState {
         Self {
             op: Arc::new(Mutex::new(op)),
             keys: Arc::new(Mutex::new(None)),
+            pdfs: Arc::new(Mutex::new(HashMap::new())),
             token,
             port,
         }
@@ -50,6 +54,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/keys/lock", post(keys_api::lock_keys))
         .route("/api/keys/public", get(keys_api::public))
         .route("/api/keys/import", post(keys_api::import))
+        .route(
+            "/api/cards",
+            post(cards_api::create).layer(axum::extract::DefaultBodyLimit::max(16 << 20)),
+        )
+        .route("/api/cards/{file}", get(cards_api::pdf))
         .fallback(assets::serve)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),

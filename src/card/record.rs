@@ -5,9 +5,10 @@ use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 
 /// Age group.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Group {
     /// An adult.
+    #[default]
     Adult,
     /// A child.
     Child,
@@ -59,7 +60,8 @@ pub struct CardImage {
 }
 
 /// A person card's record.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
 #[allow(missing_docs)] // field names say what they hold; times are minutes since 2026-01-01 UTC
 pub struct PersonRecord {
     pub card_id: u64,
@@ -113,7 +115,8 @@ pub struct Member {
 }
 
 /// A household card's record.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
 #[allow(missing_docs)] // field names say what they hold; `injured` is [minor, serious, critical]
 pub struct HouseholdRecord {
     pub card_id: u64,

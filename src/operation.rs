@@ -12,6 +12,22 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 const SETTINGS_FILE: &str = "operation.json";
+const ISSUED_FILE: &str = "issued/index.json";
+
+/// A card made here: ids and times only, nothing personal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IssuedEntry {
+    /// The id printed on the card.
+    pub short_id: String,
+    /// The card's 64-bit id.
+    pub card_id: u64,
+    /// Person or household.
+    pub kind: crate::card::CardKind,
+    /// Standard or Full.
+    pub tier: crate::card::Tier,
+    /// When it was made, in Unix seconds.
+    pub issued_unix: i64,
+}
 
 /// Settings stored in `operation.json`. None of them is personal data.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,6 +120,36 @@ impl Operation {
         let json = serde_json::to_string_pretty(&self.settings)
             .map_err(|e| Error::InvalidInput(e.to_string()))?;
         write_atomic(&self.root.join(SETTINGS_FILE), json.as_bytes())
+    }
+}
+
+impl Operation {
+    /// The cards made here.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`] if the index is damaged, or [`Error::Io`].
+    pub fn issued(&self) -> Result<Vec<IssuedEntry>> {
+        match std::fs::read_to_string(self.root.join(ISSUED_FILE)) {
+            Ok(t) => serde_json::from_str(&t)
+                .map_err(|e| Error::InvalidInput(format!("issued/index.json: {e}"))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Adds a card to `issued/index.json`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Operation::issued`], or [`Error::Io`] if the index can't be written.
+    pub fn record_issued(&self, entry: IssuedEntry) -> Result<()> {
+        let mut all = self.issued()?;
+        all.push(entry);
+        let json =
+            serde_json::to_string_pretty(&all).map_err(|e| Error::InvalidInput(e.to_string()))?;
+        std::fs::create_dir_all(self.root.join("issued"))?;
+        write_atomic(&self.root.join(ISSUED_FILE), json.as_bytes())
     }
 }
 
