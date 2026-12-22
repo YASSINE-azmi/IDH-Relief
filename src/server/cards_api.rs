@@ -27,7 +27,7 @@ pub(super) async fn create(
     State(s): State<AppState>,
     Json(req): Json<CardRequest>,
 ) -> Result<Json<Value>> {
-    let op = lock(&s.op).clone();
+    let op = s.operation()?.clone();
     // Fitting and encoding take up to a second for large cards.
     let made = tokio::task::spawn_blocking(move || {
         let image = req

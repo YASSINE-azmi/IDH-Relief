@@ -552,3 +552,32 @@ async fn keys_created_twice_at_once_are_created_once() {
     let status = json(&app, "POST", "/api/keys/unlock", &body).await;
     assert_eq!(status["unlocked"], true);
 }
+
+/// `keygen` in another terminal while the server runs: the server must see
+/// the new keys, and saving the settings must not erase them.
+#[tokio::test]
+async fn keys_made_by_another_process_are_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = router(state(dir.path()));
+    let mut other = Operation::open(dir.path()).unwrap();
+    let pk = idh_relief::keys::create_keys(&mut other, "password1").unwrap();
+    let body = r#"{"name":"Renamed","issuer":"Clinic 9"}"#;
+    let status = json(&app, "POST", "/api/operation", body).await;
+    assert_eq!(status["public_key"], pk.to_b64());
+    let unlock = r#"{"passphrase":"password1"}"#;
+    let status = json(&app, "POST", "/api/keys/unlock", unlock).await;
+    assert_eq!(status["unlocked"], true);
+}
+
+/// Settings that lost the public key get it back from the private key.
+#[tokio::test]
+async fn unlock_restores_a_lost_public_key() {
+    let (dir, app) = app_with_keys().await;
+    let mut op = Operation::open(dir.path()).unwrap();
+    let pk = op.settings.public_key_b64.take();
+    op.save().unwrap();
+    let unlock = r#"{"passphrase":"password1"}"#;
+    json(&app, "POST", "/api/keys/unlock", unlock).await;
+    let op = Operation::open(dir.path()).unwrap();
+    assert_eq!(op.settings.public_key_b64, pk);
+}

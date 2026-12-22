@@ -121,6 +121,8 @@ pub(crate) fn install(op: &mut Operation, new: &NewKeys) -> Result<PublicKey> {
 /// [`Error::NotFound`] if the operation has no private key,
 /// [`Error::BadPassphrase`] if the passphrase is wrong, or [`Error::Crypto`]
 /// if the key file is damaged or doesn't match the operation's public key.
+/// Settings without a public key accept any private key, so an operation whose
+/// settings were lost can still be read.
 pub fn unlock(op: &Operation, passphrase_text: &str) -> Result<UnlockedKeys> {
     let encrypted = match std::fs::read(op.root.join(PRIVATE_FILE)) {
         Ok(bytes) => bytes,
@@ -143,7 +145,8 @@ pub fn unlock(op: &Operation, passphrase_text: &str) -> Result<UnlockedKeys> {
         .map_err(|_| Error::Crypto("the private key file is damaged"))?;
     let secret = SecretKey(crypto_box::SecretKey::from_bytes(bytes));
     let public = secret.public_key();
-    if op.settings.public_key_b64.as_deref() != Some(public.to_b64().as_str()) {
+    let expected = op.settings.public_key_b64.as_deref();
+    if expected.is_some_and(|k| k != public.to_b64()) {
         return Err(Error::Crypto(
             "the private key does not match this operation",
         ));

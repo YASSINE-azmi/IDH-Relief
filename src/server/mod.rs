@@ -44,6 +44,15 @@ impl AppState {
             port,
         }
     }
+
+    /// The operation, locked, with its settings as they are on disk now:
+    /// `keygen` in another terminal may have added keys, and saving older
+    /// settings would erase them.
+    fn operation(&self) -> Result<MutexGuard<'_, Operation>> {
+        let mut op = lock(&self.op);
+        *op = Operation::open(&op.root)?;
+        Ok(op)
+    }
 }
 
 /// The app's routes, behind the host and token checks.
@@ -138,11 +147,19 @@ pub fn new_token() -> Result<String> {
 ///
 /// # Errors
 ///
-/// [`Error::Io`] if the port can't be bound, or [`Error::Crypto`] if no token
+/// [`Error::InvalidInput`] if the port is in use, [`Error::Io`] if it can't be
+/// bound for another reason, or [`Error::Crypto`] if no token
 /// can be made.
 pub async fn serve(op: Operation, port: u16, open_browser: bool) -> Result<()> {
     let token = new_token()?;
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
+        .await
+        .map_err(|e| match e.kind() {
+            std::io::ErrorKind::AddrInUse => Error::InvalidInput(format!(
+                "port {port} is in use; is IDH Relief already running? Otherwise choose another with --port"
+            )),
+            _ => e.into(),
+        })?;
     let url = format!("http://127.0.0.1:{port}/#token={token}");
     println!("IDH Relief is running at {url}");
     println!("Press Ctrl+C to stop.");
