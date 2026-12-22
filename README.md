@@ -19,7 +19,7 @@ You need [Rust](https://rustup.rs) 1.85 or newer. Until `idh-smc` is on crates.i
 git clone https://github.com/YASSINE-azmi/IDH-SMC
 git clone https://github.com/YASSINE-azmi/IDH-Relief
 cd IDH-Relief
-cargo install --path .
+cargo install --locked --path .
 ```
 
 ## Quick start
@@ -39,7 +39,8 @@ The [user guide](docs/USER_GUIDE.md) covers printing, photographing, several lap
 - **Everything personal is encrypted.** A responder without an unlocked laptop sees only the printed triage color band and short id, until the card is scanned at a station or clinic that holds the private key.
 - **Cards aren't signed yet.** Anyone with the public key can make a valid-looking card. The scanned-card list flags duplicate ids; sender signatures are planned for v0.2.0, and the card format has room for them.
 - **The webcam suits Standard cards** and a camera with autofocus. Read Full cards from photos.
-- **A card is as current as its issue time.** Print a new one when the facts change.
+- **A card is as current as its issue time, and can't be updated.** When the facts change, make a new card and destroy the old one: the new card gets its own id, and the list shows both without linking them.
+- **The printed issuer supports Latin letters only.** Other scripts print as question marks; inside the sealed record, every script is kept.
 - **Phones can't connect to the app.** Take the photo with the phone and copy it to the laptop.
 - **Print and photo results so far come from simulated photos** (tilt, blur, noise, uneven light, dirt, JPEG), not from a printed test set. Scan one printed card before relying on a batch.
 

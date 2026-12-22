@@ -11,6 +11,6 @@ All notable changes to this project are documented here. The format follows [Kee
 - Operations: one folder per deployment, with a passphrase-protected keypair, and public key export and import for laptops that only issue cards.
 - Person and household cards, sealed to the operation's public key, with one lossless portrait or medical image.
 - Print-ready PDFs (A5 or A4) with the code, a short id, the issuer and a triage color band; no personal data in readable form.
-- Scanning from photos and the webcam, and a scanned-card list that stays sealed on disk, keeps every version of a card and flags conflicts.
+- Scanning from photos and the webcam, and a scanned-card list that stays sealed on disk, flags cards that share an id but differ.
 - A robustness lab with simulated damage and sweeps.
 - A local web interface on `127.0.0.1`, and the commands `serve`, `keygen`, `make-card`, `scan`, `read` and `lab`.
