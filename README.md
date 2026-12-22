@@ -36,7 +36,7 @@ The [user guide](docs/USER_GUIDE.md) covers printing, photographing, several lap
 
 ## Known limits
 
-- **Everything personal is encrypted.** A responder without an unlocked laptop sees only the printed triage color band and short id, until the card is scanned at a station or clinic that holds the private key.
+- **Everything personal is encrypted.** A responder without an unlocked laptop can read only what is printed (the triage color band, short id, card type and issuer), never a name or other medical detail, until the card is scanned at a station or clinic that holds the private key.
 - **Cards aren't signed yet.** Anyone with the public key can make a valid-looking card. The scanned-card list flags two different cards with the same id and issue time, but a forged card with a later time is shown as a newer version, without a warning. Sender signatures are planned for v0.2.0, and the card format has room for them.
 - **The webcam suits Standard cards** and a camera with autofocus. Read Full cards from photos.
 - **A card is as current as its issue time, and can't be updated.** When the facts change, make a new card and destroy the old one: the new card gets its own id, and the list shows both without linking them.

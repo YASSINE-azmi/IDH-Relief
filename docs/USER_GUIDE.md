@@ -47,7 +47,7 @@ On the **Cards** tab, choose the kind of card, fill it in, and select **Make car
 
 Choose a PNG or JPEG file of at most 12 MB and 8,192 pixels per side. Images are cropped to a square and scaled down before they are stored; what is stored comes back exactly. If an image doesn't fit, the page suggests the Full tier, or a card without an image.
 
-Then choose **Download PDF**. The page shows the code, the card's short id (such as `P-7K2Q…`), its type, the issuer, and the triage color band if there is one. No name or medical detail is printed in readable form. PDFs are kept only until the program stops, so download each one before that.
+Then choose **Download PDF**. The page shows the code, the card's short id (such as `P-7K2Q…`), its type, the issuer, and the triage color band if there is one. No name or other medical detail is printed in readable form. PDFs are kept only until the program stops, so download each one before that.
 
 ### When the facts change
 
