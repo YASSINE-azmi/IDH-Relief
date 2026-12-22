@@ -16,20 +16,18 @@ pub(super) async fn guard(State(s): State<AppState>, req: Request, next: Next) -
         format!("127.0.0.1:{}", s.port),
         format!("localhost:{}", s.port),
     ];
-    if !host.is_some_and(|h| allowed.iter().any(|a| a == h)) {
-        return StatusCode::FORBIDDEN.into_response();
-    }
-    if req.uri().path().starts_with("/api/") {
-        let sent = req
-            .headers()
-            .get("x-relief-token")
-            .map(HeaderValue::as_bytes)
-            .unwrap_or_default();
-        if !same(sent, s.token.as_bytes()) {
-            return StatusCode::UNAUTHORIZED.into_response();
-        }
-    }
-    let mut res = next.run(req).await;
+    let sent = req
+        .headers()
+        .get("x-relief-token")
+        .map(HeaderValue::as_bytes)
+        .unwrap_or_default();
+    let mut res = if !host.is_some_and(|h| allowed.iter().any(|a| a == h)) {
+        StatusCode::FORBIDDEN.into_response()
+    } else if req.uri().path().starts_with("/api/") && !same(sent, s.token.as_bytes()) {
+        StatusCode::UNAUTHORIZED.into_response()
+    } else {
+        next.run(req).await
+    };
     let h = res.headers_mut();
     h.insert(
         header::CONTENT_SECURITY_POLICY,

@@ -35,6 +35,9 @@ pub fn has_private_key(op: &Operation) -> bool {
     op.root.join(PRIVATE_FILE).exists()
 }
 
+/// Shortest passphrase accepted for new keys.
+pub const MIN_PASSPHRASE: usize = 8;
+
 fn passphrase(text: &str) -> Result<SecretString> {
     if text.is_empty() {
         return Err(Error::InvalidInput("the passphrase is empty".into()));
@@ -49,7 +52,7 @@ fn passphrase(text: &str) -> Result<SecretString> {
 ///
 /// [`Error::InvalidInput`] if keys already exist (they are never replaced:
 /// that would make every card sealed to them unreadable) or the passphrase is
-/// empty; [`Error::Io`] if the files can't be written.
+/// shorter than [`MIN_PASSPHRASE`] characters; [`Error::Io`] if the files can't be written.
 pub fn create_keys(op: &mut Operation, passphrase_text: &str) -> Result<PublicKey> {
     if has_private_key(op) {
         return Err(Error::InvalidInput(
@@ -61,14 +64,25 @@ pub fn create_keys(op: &mut Operation, passphrase_text: &str) -> Result<PublicKe
             "this operation uses an imported public key; it can't also have its own keys".into(),
         ));
     }
+    if passphrase_text.chars().count() < MIN_PASSPHRASE {
+        return Err(Error::InvalidInput(format!(
+            "the passphrase needs at least {MIN_PASSPHRASE} characters"
+        )));
+    }
     let pass = passphrase(passphrase_text)?;
     let (public, secret) = crypto::generate();
     let recipient = age::scrypt::Recipient::new(pass);
     let encrypted = age::encrypt(&recipient, &secret.0.to_bytes())
         .map_err(|_| Error::Crypto("cannot encrypt the private key"))?;
-    write_atomic(&op.root.join(PRIVATE_FILE), &encrypted)?;
+    // Settings first: if the key file then fails, undo them, so the operation
+    // never ends up with a key file it can't use.
     op.settings.public_key_b64 = Some(public.to_b64());
     op.save()?;
+    if let Err(e) = write_atomic(&op.root.join(PRIVATE_FILE), &encrypted) {
+        op.settings.public_key_b64 = None;
+        let _ = op.save();
+        return Err(e);
+    }
     Ok(public)
 }
 
@@ -171,4 +185,30 @@ pub fn import_public_text(op: &mut Operation, text: &str) -> Result<()> {
     }
     op.settings.public_key_b64 = Some(pk.to_b64());
     op.save()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn key_file_holds_no_raw_secret() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut op = Operation::create(dir.path(), "T", "I").unwrap();
+        create_keys(&mut op, "correct horse").unwrap();
+        let secret = unlock(&op, "correct horse").unwrap().secret.0.to_bytes();
+        let file = std::fs::read(op.root.join(PRIVATE_FILE)).unwrap();
+        assert!(!file.windows(32).any(|w| w == secret));
+    }
+
+    #[test]
+    fn short_passphrase_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut op = Operation::create(dir.path(), "T", "I").unwrap();
+        assert!(matches!(
+            create_keys(&mut op, "short"),
+            Err(Error::InvalidInput(_))
+        ));
+        assert!(!has_private_key(&op) && op.settings.public_key_b64.is_none());
+    }
 }

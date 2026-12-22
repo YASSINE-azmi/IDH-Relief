@@ -62,8 +62,14 @@ pub(super) async fn create(
     State(s): State<AppState>,
     Json(p): Json<Passphrase>,
 ) -> Result<Json<Value>> {
-    let op = s.op.clone();
-    let pk = blocking(move || keys::create_keys(&mut lock(&op), &p.passphrase)).await?;
+    // Work on a copy so scrypt (about a second) doesn't hold the lock.
+    let mut copy = lock(&s.op).clone();
+    let pk = blocking(move || keys::create_keys(&mut copy, &p.passphrase)).await?;
+    {
+        let mut op = lock(&s.op);
+        op.settings.public_key_b64 = Some(pk.to_b64());
+        op.save()?;
+    }
     Ok(Json(json!({ "public_key": pk.to_b64() })))
 }
 
@@ -71,8 +77,8 @@ pub(super) async fn unlock(
     State(s): State<AppState>,
     Json(p): Json<Passphrase>,
 ) -> Result<Json<Value>> {
-    let op = s.op.clone();
-    let unlocked = blocking(move || keys::unlock(&lock(&op), &p.passphrase)).await?;
+    let copy = lock(&s.op).clone();
+    let unlocked = blocking(move || keys::unlock(&copy, &p.passphrase)).await?;
     *lock(&s.keys) = Some(unlocked);
     Ok(Json(status_json(&s)))
 }

@@ -90,6 +90,17 @@ async fn foreign_host_rejected() {
 }
 
 #[tokio::test]
+async fn refusals_carry_security_headers() {
+    for r in [
+        call("/api/health", HOST_OK, None).await,
+        call("/", "evil.example:7878", None).await,
+    ] {
+        assert_eq!(r.headers()["x-content-type-options"], "nosniff");
+        assert!(r.headers().contains_key("content-security-policy"));
+    }
+}
+
+#[tokio::test]
 async fn no_cors_headers() {
     let r = call("/api/health", HOST_OK, Some(TOKEN)).await;
     assert!(r.headers().get("access-control-allow-origin").is_none());
@@ -171,8 +182,20 @@ async fn keys_create_unlock_lock_flow() {
         body.contains(r#""has_private_key":false"#) && body.contains(r#""unlocked":false"#),
         "{body}"
     );
-    send(&app, "POST", "/api/keys/create", r#"{"passphrase":"pw"}"#).await;
-    let (s, body) = send(&app, "POST", "/api/keys/unlock", r#"{"passphrase":"pw"}"#).await;
+    send(
+        &app,
+        "POST",
+        "/api/keys/create",
+        r#"{"passphrase":"password1"}"#,
+    )
+    .await;
+    let (s, body) = send(
+        &app,
+        "POST",
+        "/api/keys/unlock",
+        r#"{"passphrase":"password1"}"#,
+    )
+    .await;
     assert_eq!(s, StatusCode::OK);
     assert!(body.contains(r#""unlocked":true"#), "{body}");
     let (_, body) = send(&app, "POST", "/api/keys/lock", "").await;
@@ -195,7 +218,7 @@ async fn keys_create_unlock_lock_flow() {
 async fn import_public_key_text() {
     let issuer_dir = tempfile::tempdir().unwrap();
     let mut issuer = Operation::create(issuer_dir.path(), "A", "B").unwrap();
-    let pk = idh_relief::keys::create_keys(&mut issuer, "pw").unwrap();
+    let pk = idh_relief::keys::create_keys(&mut issuer, "password1").unwrap();
     let dir = tempfile::tempdir().unwrap();
     let app = router(state(dir.path()));
     let text = idh_relief::keys::public_file_text(&pk);

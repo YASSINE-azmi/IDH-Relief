@@ -35,12 +35,6 @@ impl AppState {
             port,
         }
     }
-
-    /// The operation being served.
-    #[must_use]
-    pub fn operation(&self) -> Arc<Mutex<Operation>> {
-        Arc::clone(&self.op)
-    }
 }
 
 /// The app's routes, behind the host and token checks.

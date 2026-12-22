@@ -57,7 +57,7 @@ fn private_key_file_has_no_raw_secret() {
 #[test]
 fn import_export_public_round_trip() {
     let (_d, mut issuer) = op();
-    let pk = create_keys(&mut issuer, "pw").unwrap();
+    let pk = create_keys(&mut issuer, "password1").unwrap();
     let file = issuer.root.join("idh-relief-public.key");
     export_public(&issuer, &file).unwrap();
 
@@ -65,11 +65,11 @@ fn import_export_public_round_trip() {
     import_public(&mut other, &file).unwrap();
     assert_eq!(other.settings.public_key_b64, Some(pk.to_b64()));
     assert!(
-        matches!(unlock(&other, "pw"), Err(Error::NotFound(_))),
+        matches!(unlock(&other, "password1"), Err(Error::NotFound(_))),
         "no private key copied"
     );
     assert!(
-        create_keys(&mut other, "pw").is_err(),
+        create_keys(&mut other, "password1").is_err(),
         "imported key isn't replaced"
     );
 

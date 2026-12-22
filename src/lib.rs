@@ -55,7 +55,9 @@ fn keygen(folder: &std::path::Path) -> Result<()> {
     let passphrase = match std::env::var("IDH_RELIEF_PASSPHRASE") {
         Ok(p) => p,
         Err(_) => {
-            eprintln!("Passphrase for the private key (it can't be recovered if lost):");
+            eprintln!(
+                "Passphrase for the private key, at least 8 characters (typed text is shown; it can't be recovered if lost):"
+            );
             let mut line = String::new();
             std::io::stdin().read_line(&mut line)?;
             line.trim_end_matches(['\r', '\n']).to_owned()
@@ -73,7 +75,9 @@ fn open_or_create(folder: &std::path::Path) -> Result<operation::Operation> {
                 .ok()
                 .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
                 .unwrap_or_else(|| "Operation".into());
-            operation::Operation::create(folder, &name, "")
+            let op = operation::Operation::create(folder, &name, "")?;
+            eprintln!("Created a new operation in {}", folder.display());
+            Ok(op)
         }
         other => other,
     }

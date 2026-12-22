@@ -109,8 +109,13 @@ impl Operation {
 
 /// Writes `data` to a temporary file beside `path`, then renames it over `path`.
 pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
+    use std::io::Write;
     let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, data)?;
+    let mut f = std::fs::File::create(&tmp)?;
+    f.write_all(data)?;
+    // On disk before the rename, so a power cut leaves the old file or the new one.
+    f.sync_all()?;
+    drop(f);
     std::fs::rename(&tmp, path)?;
     Ok(())
 }
