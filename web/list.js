@@ -53,6 +53,7 @@ export function mountList(root) {
   const failures = el('div', { className: 'card', hidden: true });
   let cards = [];
   let loads = 0;
+  let openId = null; // the card shown in the detail
 
   root.append(failures, el('div', { className: 'card' },
     el('h2', {}, 'Scanned cards'),
@@ -62,6 +63,7 @@ export function mountList(root) {
   el('div', { className: 'card' }, el('h2', {}, 'Unreadable cards'), el('p', { className: 'hint', textContent: "Cards that decoded but can't be opened with this operation's key, or were changed. They are never merged." }), unreadable));
 
   function show(card) {
+    openId = card.short_id;
     detail.hidden = false;
     const kids = [el('h2', { textContent: `${card.short_id} · ${title(card)}` })];
     for (const c of card.conflicts) {
@@ -75,7 +77,6 @@ export function mountList(root) {
     }
     kids.push(el('p', { className: 'hint', textContent: `Seen ${card.sightings.length} time(s): ${card.sightings.map((s) => `${when(s.at_unix)} (${s.source === 'Webcam' ? 'webcam' : s.source.Photo})`).join(', ')}` }));
     detail.replaceChildren(...kids);
-    detail.scrollIntoView({ block: 'nearest' });
   }
 
   function render() {
@@ -85,7 +86,10 @@ export function mountList(root) {
       type: 'button',
       className: 'list-item',
       textContent: `${c.short_id} · ${title(c)}${c.conflicts.length ? ' · ⚠ conflict' : ''} · seen ${c.sightings.length}×`,
-      onclick: () => show(c),
+      onclick: () => {
+        show(c);
+        detail.scrollIntoView({ block: 'nearest' });
+      },
     })));
     if (cards.length && !shown.length) list.append(el('p', { className: 'hint', textContent: 'No card with that id.' }));
   }
@@ -101,12 +105,15 @@ export function mountList(root) {
         ? r.unreadable.map((u) => el('p', { textContent: `${when(u.at_unix)} · ${u.source === 'Webcam' ? 'webcam' : u.source.Photo} · ${u.reason}` }))
         : [el('p', { className: 'hint', textContent: 'None.' })]));
       render();
+      const open = cards.find((c) => c.short_id === openId);
+      if (open) show(open); // a new scan may have added a version or a conflict
     } catch (e) {
       if (mine !== loads) return;
       cards = [];
       list.replaceChildren();
       detail.hidden = true;
       detail.replaceChildren();
+      openId = null;
       status.textContent = e.message === 'locked'
         ? 'Locked: unlock the keys on the Operation tab to read scanned cards. Scans are kept sealed until then.'
         : `Error: ${e.message}`;
@@ -119,6 +126,7 @@ export function mountList(root) {
     if (!confirm('Delete every scanned card from this laptop? This cannot be undone.')) return;
     try {
       await post('/api/cards/clear');
+      openId = null;
       detail.hidden = true;
       load();
     } catch (e) {

@@ -34,11 +34,17 @@ fn image_png(r: &Record) -> Option<String> {
 /// in JavaScript).
 fn version_json(r: &Record) -> Value {
     let mut record = serde_json::to_value(r).unwrap_or(Value::Null);
+    for body in record
+        .as_object_mut()
+        .into_iter()
+        .flat_map(|o| o.values_mut())
+    {
+        if let Some(fields) = body.as_object_mut() {
+            fields.remove("image");
+        }
+    }
     match r {
         Record::Person(p) => {
-            if let Some(obj) = record["Person"].as_object_mut() {
-                obj.remove("image");
-            }
             record["Person"]["household_id"] =
                 json!(p.household_id.map(|id| short_id(CardKind::Household, id)));
         }

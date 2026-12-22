@@ -5,11 +5,13 @@ use crate::card::{CardKind, ImageKind, Record, StudioResult, Tier, build_card};
 use crate::operation::{IssuedEntry, Operation};
 use crate::pdf::{PrintMeta, card_pdf};
 use crate::{Error, Result, keys};
-use image::RgbImage;
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageError, RgbImage};
 
 /// Largest uploaded image side, in pixels.
 pub const MAX_IMAGE_SIDE: u32 = 8_192;
-/// Most memory an uploaded image may need while decoding.
+/// Most memory an uploaded image may need while decoding: what the largest
+/// allowed image takes at 8 bytes per pixel, the most PNG has.
 const MAX_IMAGE_ALLOC: u64 = 512 * 1024 * 1024;
 
 /// A card made for printing.
@@ -21,30 +23,39 @@ pub struct MadeCard {
     pub pdf: Vec<u8>,
 }
 
-/// Decodes an uploaded PNG or JPEG, refusing images so large that decoding
-/// them would exhaust memory.
+/// Decodes an uploaded PNG or JPEG the right way up, refusing images so large
+/// that decoding them would exhaust memory.
+///
+/// Phones often store an upright photo as sideways pixels plus an EXIF
+/// orientation tag; the tag is applied here.
 ///
 /// # Errors
 ///
 /// [`Error::InvalidInput`] if the bytes aren't a supported image or the
 /// image is too large.
 pub fn load_image(bytes: &[u8]) -> Result<RgbImage> {
-    Ok(decode_limited(bytes)?.to_rgb8())
+    let (mut img, orientation) = decode_limited(bytes)?;
+    img.apply_orientation(orientation);
+    Ok(img.to_rgb8())
 }
 
-/// Decodes a PNG or JPEG within the size limits of [`load_image`].
-pub(crate) fn decode_limited(bytes: &[u8]) -> Result<image::DynamicImage> {
+/// Decodes a PNG or JPEG within the size limits of [`load_image`]. The pixels
+/// are as stored; the orientation says how to turn them upright.
+pub(crate) fn decode_limited(bytes: &[u8]) -> Result<(DynamicImage, Orientation)> {
+    let invalid = |e: ImageError| Error::InvalidInput(format!("image: {e}"));
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
-        .map_err(|e| Error::InvalidInput(format!("image: {e}")))?;
+        .map_err(|e| invalid(e.into()))?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_IMAGE_SIDE);
     limits.max_image_height = Some(MAX_IMAGE_SIDE);
     limits.max_alloc = Some(MAX_IMAGE_ALLOC);
     reader.limits(limits);
-    reader
-        .decode()
-        .map_err(|e| Error::InvalidInput(format!("image: {e}")))
+    let mut decoder = reader.into_decoder().map_err(invalid)?;
+    // A damaged tag shouldn't cost the photo.
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let img = DynamicImage::from_decoder(decoder).map_err(invalid)?;
+    Ok((img, orientation))
 }
 
 /// Makes a card in `op`: stamps the record with a new id, the time and the
@@ -122,6 +133,25 @@ mod tests {
         out.extend(b"IEND");
         out.extend(crc32(b"IEND").to_be_bytes());
         out
+    }
+
+    #[test]
+    fn sideways_phone_photo_is_turned_upright() {
+        // Upright: red above blue. Stored as phones do: turned left, orientation 6.
+        let stored = RgbImage::from_fn(64, 48, |x, _| {
+            image::Rgb(if x < 32 { [255, 0, 0] } else { [0, 0, 255] })
+        });
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+            .encode_image(&stored)
+            .unwrap();
+        let exif = b"\xff\xe1\x00\x22Exif\0\0MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
+        jpeg.splice(2..2, exif.iter().copied());
+        let img = load_image(&jpeg).unwrap();
+        assert_eq!(img.dimensions(), (48, 64));
+        let (top, bottom) = (img.get_pixel(24, 5).0, img.get_pixel(24, 58).0);
+        assert!(top[0] > 200 && top[2] < 60, "{top:?}");
+        assert!(bottom[2] > 200 && bottom[0] < 60, "{bottom:?}");
     }
 
     #[test]

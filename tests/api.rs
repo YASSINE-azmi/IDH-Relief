@@ -390,9 +390,16 @@ async fn scanned_card_appears_in_the_list_after_unlock() {
 async fn list_returns_every_field() {
     use base64::Engine;
     let (_dir, app) = app_with_keys().await;
-    let household = r#"{"record":{"Household":{"location_hint":"Block C","gps":[33.5,-7.6],
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(64, 64, image::Rgb([200, 80, 40]))
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let image_b64 = base64::engine::general_purpose::STANDARD.encode(png.into_inner());
+    let household =
+        r#"{"image_b64":"IMAGE","record":{"Household":{"location_hint":"Block C","gps":[33.5,-7.6],
         "members":[{"name":"Omar","age":8,"group":"Child","person_id":0}],"injured":[1,2,3],
-        "trapped":4,"needs":40,"contact_phone":"555-0100","note":"2nd floor"}},"tier":"Standard"}"#;
+        "trapped":4,"needs":40,"contact_phone":"555-0100","note":"2nd floor"}},"tier":"Standard"}"#
+            .replace("IMAGE", &image_b64);
     let person = r#"{"record":{"Person":{"name":"Amina","household_id":0,
         "triage":{"category":"Delayed","at_min":0,"note":"arm"}}},"tier":"Standard"}"#;
     json(
@@ -402,7 +409,7 @@ async fn list_returns_every_field() {
         r#"{"passphrase":"password1"}"#,
     )
     .await;
-    for card in [household, person] {
+    for card in [household.as_str(), person] {
         let made = json(&app, "POST", "/api/cards", card).await;
         let png = base64::engine::general_purpose::STANDARD
             .decode(made["preview_png_b64"].as_str().unwrap())
@@ -425,6 +432,9 @@ async fn list_returns_every_field() {
     };
     let h = record("Household");
     assert_eq!(h["needs"], 40);
+    assert!(h.get("image").is_none(), "the image travels as a PNG");
+    let cards = list["cards"].as_array().unwrap();
+    assert!(cards.iter().any(|c| c["image_png_b64"].is_string()));
     assert_eq!(h["injured"], serde_json::json!([1, 2, 3]));
     assert_eq!(h["members"][0]["person_id"], "P-0000-0000-00000");
     let p = record("Person");

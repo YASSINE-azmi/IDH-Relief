@@ -25,9 +25,14 @@ function report(found, ms) {
 
 const reports = (r) => r.found.map((f) => report(f, r.ms));
 
+// The server accepts 64 MB per upload; this leaves room for the form's own bytes.
+const MAX_UPLOAD_MB = 63;
+
+const count = (n) => Math.max(1, Math.trunc(n) || 1);
+
 /**
- * `onStart` runs when a photo upload begins. `onScan` gets the server's summary after every photo upload, and after a
- * webcam frame that held a card.
+ * `onStart` runs when a photo upload begins. `onScan` gets the server's
+ * summary after every photo upload, and after a webcam frame that held a card.
  */
 export function createHttpBackend(onStart, onScan) {
   return {
@@ -35,7 +40,7 @@ export function createHttpBackend(onStart, onScan) {
     encode: (input, version, ecc) => post('/api/lab/encode', { input, version, ecc }),
     run: (params) => post('/api/lab/run', params),
     async sweep(params, param, range, steps, trials, onProgress, signal) {
-      const { id } = await post('/api/lab/sweep', { params, param, range, steps, trials });
+      const { id } = await post('/api/lab/sweep', { params, param, range, steps: count(steps), trials: count(trials) });
       const path = `/api/lab/sweep/${id}`;
       let shown = 0;
       let done = false;
@@ -55,6 +60,9 @@ export function createHttpBackend(onStart, onScan) {
     },
     async decodeFiles(files) {
       onStart();
+      if (files.reduce((sum, f) => sum + f.size, 0) > MAX_UPLOAD_MB * 1024 * 1024) {
+        throw new Error(`these photos are over ${MAX_UPLOAD_MB} MB together: upload them in smaller batches.`);
+      }
       const form = new FormData();
       for (const f of files) form.append('photos', f, f.name);
       const r = await api('/api/scan/photos', { method: 'POST', body: form });

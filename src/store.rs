@@ -142,7 +142,7 @@ fn distance_m(a: (f64, f64), b: (f64, f64)) -> f64 {
     );
     let h = ((la2 - la1) / 2.0).sin().powi(2)
         + la1.cos() * la2.cos() * ((lo2 - lo1) / 2.0).sin().powi(2);
-    2.0 * 6_371_000.0 * h.sqrt().asin()
+    2.0 * 6_371_000.0 * h.sqrt().min(1.0).asin() // rounding can pass 1 for opposite points
 }
 
 impl CardStore {
@@ -325,5 +325,14 @@ impl CardStore {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(e.into()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn opposite_points_have_a_distance() {
+        let d = super::distance_m((80.87, -118.01), (-80.87, 61.99));
+        assert!((d - 20_015_087.0).abs() < 1_000.0, "{d}");
     }
 }

@@ -155,10 +155,13 @@ fn scan_cmd(folder: &std::path::Path, photos: &[std::path::PathBuf]) -> Result<(
 /// as JSON (to the terminal only; nothing is written to disk).
 fn read_cmd(folder: &std::path::Path, photo: &std::path::Path) -> Result<()> {
     let op = operation::Operation::open(folder)?;
+    let mut why = "no code found".to_owned();
     let found = scan::decode_photo_bytes(&std::fs::read(photo)?)?
         .into_iter()
-        .find_map(std::result::Result::ok)
-        .ok_or_else(|| Error::NotFound(format!("no IDH Relief card in {}", photo.display())))?;
+        .find_map(|r| r.map_err(|e| why = e).ok())
+        .ok_or_else(|| {
+            Error::NotFound(format!("an IDH Relief card in {}: {why}", photo.display()))
+        })?;
     let unlocked = keys::unlock(&op, &read_passphrase("Passphrase")?)?;
     let record = card::Record::from_bytes(&unlocked.open(&found.envelope.sealed)?)?;
     let json =

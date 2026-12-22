@@ -46,7 +46,7 @@ pub struct ScanSummary {
 /// [`Error::InvalidInput`] if the bytes aren't a supported image or the image
 /// is too large.
 pub fn decode_photo_bytes(bytes: &[u8]) -> Result<Vec<std::result::Result<Found, String>>> {
-    let gray = decode_limited(bytes)?.to_luma8();
+    let gray = decode_limited(bytes)?.0.to_luma8();
     let view = LumaView::new(gray.width(), gray.height(), gray.as_raw())?;
     let detections = decode_photo(&view)?;
     Ok(detections
