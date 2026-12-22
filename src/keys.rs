@@ -118,16 +118,28 @@ pub(crate) fn install(op: &mut Operation, new: &NewKeys) -> Result<PublicKey> {
 fn write_new(path: &Path, data: &[u8]) -> Result<()> {
     let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
     write_atomic(&tmp, data)?;
-    let linked = match std::fs::hard_link(&tmp, path) {
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(Error::InvalidInput(
-            "this operation already has a private key".into(),
-        )),
-        // Some USB sticks (FAT, exFAT) have no links.
-        Err(_) => std::fs::rename(&tmp, path).map_err(Into::into),
-        Ok(()) => Ok(()),
+    let exists = |e: &std::io::Error| e.kind() == std::io::ErrorKind::AlreadyExists;
+    let written = match std::fs::hard_link(&tmp, path) {
+        Err(e) if !exists(&e) => claim_and_rename(&tmp, path),
+        linked => linked,
     };
     let _ = std::fs::remove_file(&tmp);
-    linked
+    written.map_err(|e| {
+        if exists(&e) {
+            Error::InvalidInput("this operation already has a private key".into())
+        } else {
+            e.into()
+        }
+    })
+}
+
+/// For drives without links (USB sticks with FAT or exFAT): creates `path`,
+/// which fails if it exists, then renames `tmp` over the empty file.
+fn claim_and_rename(tmp: &Path, path: &Path) -> std::io::Result<()> {
+    drop(std::fs::File::create_new(path)?);
+    std::fs::rename(tmp, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(path);
+    })
 }
 
 /// Unlocks the private key with `passphrase`.
@@ -268,5 +280,13 @@ mod tests {
         assert!(write_new(&path, b"second").is_err());
         assert_eq!(std::fs::read(&path).unwrap(), b"first");
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+
+        let tmp = dir.path().join("new.tmp");
+        std::fs::write(&tmp, b"third").unwrap();
+        assert!(claim_and_rename(&tmp, &path).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"first");
+        let other = dir.path().join("other.age");
+        claim_and_rename(&tmp, &other).unwrap();
+        assert_eq!(std::fs::read(&other).unwrap(), b"third");
     }
 }
