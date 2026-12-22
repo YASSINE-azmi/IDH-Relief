@@ -52,3 +52,9 @@ img.pixel { image-rendering: pixelated; max-width: min(100%, 24rem); background:
 .found pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .meta, .hash { color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
 video { max-width: 100%; }
+
+.list-item { display: block; width: 100%; text-align: start; margin-block: 0.25rem; background: none; color: var(--text); border-color: var(--line); }
+.warn { color: var(--bad); font-weight: 600; }
+.report { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; }
+.report dt { color: var(--muted); }
+.report dd { margin: 0; overflow-wrap: anywhere; }

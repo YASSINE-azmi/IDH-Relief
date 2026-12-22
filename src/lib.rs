@@ -18,6 +18,7 @@ pub mod operation;
 pub mod pdf;
 pub mod scan;
 pub mod server;
+pub mod store;
 pub mod studio;
 
 pub use error::{Error, Result};
@@ -123,9 +124,14 @@ fn make_card_cmd(
     Ok(())
 }
 
-/// Scans photos and prints what was found.
-fn scan_cmd(_folder: &std::path::Path, photos: &[std::path::PathBuf]) -> Result<()> {
+/// Scans photos into the operation's scanned-card list and prints a summary.
+fn scan_cmd(folder: &std::path::Path, photos: &[std::path::PathBuf]) -> Result<()> {
+    let op = operation::Operation::open(folder)?;
     let summary = scan::scan_files(photos);
+    let store = store::CardStore::new(&op);
+    for (found, photo) in summary.found.iter().zip(&summary.found_from) {
+        store.add(found, store::Source::Photo(photo.clone()))?;
+    }
     println!(
         "{} photo(s): {} card(s) found, {} failure(s)",
         summary.photos,

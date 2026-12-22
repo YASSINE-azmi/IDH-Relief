@@ -3,6 +3,7 @@
 mod assets;
 mod cards_api;
 mod keys_api;
+mod list_api;
 mod scan_api;
 mod security;
 
@@ -57,8 +58,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/keys/import", post(keys_api::import))
         .route(
             "/api/cards",
-            post(cards_api::create).layer(axum::extract::DefaultBodyLimit::max(16 << 20)),
+            get(list_api::list)
+                .post(cards_api::create)
+                .layer(axum::extract::DefaultBodyLimit::max(16 << 20)),
         )
+        .route("/api/cards/clear", post(list_api::clear))
         .route("/api/cards/{file}", get(cards_api::pdf))
         .route(
             "/api/scan/photos",

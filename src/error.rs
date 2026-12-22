@@ -28,7 +28,7 @@ impl fmt::Display for Error {
         match self {
             Self::Io(e) => write!(f, "file error: {e}"),
             Self::Crypto(what) => write!(f, "crypto error: {what}"),
-            Self::Locked => f.write_str("the private key is locked"),
+            Self::Locked => f.write_str("locked"),
             Self::BadPassphrase => f.write_str("bad passphrase"),
             Self::Codec(e) => write!(f, "code error: {e}"),
             Self::InvalidInput(why) => write!(f, "invalid input: {why}"),

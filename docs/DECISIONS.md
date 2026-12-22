@@ -31,3 +31,9 @@ Each entry records a choice made while building IDH Relief and the reason for it
 **Decision:** uploaded portraits and medical images are decoded with limits of 8,000 pixels per side (larger than any phone photo, and small enough that decoding and fitting stay well under 1 GB) and 512 MB for the decoder; larger files are refused with a clear error. The card endpoint accepts request bodies up to 16 MB.
 
 **Rationale:** phone photos are large, but a crafted file could claim enormous dimensions and exhaust memory while decoding; the limits admit every real photo and stop that.
+
+## D6 — Scanned cards stay sealed; sightings keep the photo's file name (2026-12-22)
+
+**Decision:** each scanned card is stored in `cards/` as its sealed envelope, named by the envelope's SHA-256, with its sightings (time and source). The merge rules run in memory after unlock. A sighting records the uploaded photo's file name, but never the photo.
+
+**Rationale:** the stored file holds nothing readable without the private key, and the same envelope scanned again only adds a sighting. File names from cameras (`IMG_0042.jpg`) help find the original photo; rename photos whose names describe a person before scanning them.

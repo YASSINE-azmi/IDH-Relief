@@ -32,6 +32,8 @@ pub struct ScanSummary {
     pub photos: usize,
     /// Cards found.
     pub found: Vec<Found>,
+    /// The photo each found card came from, in the same order as `found`.
+    pub found_from: Vec<String>,
     /// Photos or codes that failed, with the reason: (photo name, reason).
     pub failures: Vec<(String, String)>,
 }
@@ -78,7 +80,10 @@ pub fn scan_bytes(name: &str, bytes: &[u8], summary: &mut ScanSummary) {
         Ok(results) => {
             for r in results {
                 match r {
-                    Ok(found) => summary.found.push(found),
+                    Ok(found) => {
+                        summary.found.push(found);
+                        summary.found_from.push(name.into());
+                    }
                     Err(why) => summary.failures.push((name.into(), why)),
                 }
             }
@@ -117,6 +122,7 @@ pub fn scan_files(paths: &[PathBuf]) -> ScanSummary {
         .fold(ScanSummary::default(), |mut acc, s| {
             acc.photos += s.photos;
             acc.found.extend(s.found);
+            acc.found_from.extend(s.found_from);
             acc.failures.extend(s.failures);
             acc
         })

@@ -326,3 +326,60 @@ async fn large_image_upload_is_accepted() {
     let (s, resp) = send(&app, "POST", "/api/cards", &body).await;
     assert_eq!(s, StatusCode::OK, "{}", &resp[..resp.len().min(200)]);
 }
+
+#[tokio::test]
+async fn cards_api_locked_without_unlock() {
+    let (_dir, app) = app_with_keys().await;
+    let (s, body) = send(&app, "GET", "/api/cards", "").await;
+    assert_eq!(
+        (s, body.as_str()),
+        (StatusCode::LOCKED, r#"{"error":"locked"}"#)
+    );
+}
+
+#[tokio::test]
+async fn scanned_card_appears_in_the_list_after_unlock() {
+    use base64::Engine;
+    let (dir, app) = app_with_keys().await;
+    let (_, made) = send(&app, "POST", "/api/cards", PERSON).await;
+    let made: serde_json::Value = serde_json::from_str(&made).unwrap();
+    let png = base64::engine::general_purpose::STANDARD
+        .decode(made["preview_png_b64"].as_str().unwrap())
+        .unwrap();
+    // Scanned while locked: stored sealed, no details returned.
+    let req = Request::post("/api/scan/frame")
+        .header("host", HOST_OK)
+        .header("x-relief-token", TOKEN)
+        .header("content-type", "image/png")
+        .body(Body::from(png.clone()))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let body = axum::body::to_bytes(res.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let scanned: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(scanned["found"][0].get("short_id").is_none());
+    for f in std::fs::read_dir(dir.path().join("cards")).unwrap() {
+        let text = std::fs::read_to_string(f.unwrap().path()).unwrap();
+        assert!(!text.contains("Amina"));
+    }
+
+    send(
+        &app,
+        "POST",
+        "/api/keys/unlock",
+        r#"{"passphrase":"password1"}"#,
+    )
+    .await;
+    let (s, list) = send(&app, "GET", "/api/cards", "").await;
+    assert_eq!(s, StatusCode::OK);
+    let list: serde_json::Value = serde_json::from_str(&list).unwrap();
+    assert_eq!(list["cards"].as_array().unwrap().len(), 1);
+    assert_eq!(list["cards"][0]["short_id"], made["short_id"]);
+    assert_eq!(list["cards"][0]["record"]["Person"]["name"], "Amina Haddad");
+
+    let (s, _) = send(&app, "POST", "/api/cards/clear", "").await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, list) = send(&app, "GET", "/api/cards", "").await;
+    assert!(list.contains(r#""cards":[]"#), "{list}");
+}

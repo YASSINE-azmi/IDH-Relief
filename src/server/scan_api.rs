@@ -1,7 +1,9 @@
 //! Scanning endpoints: photo uploads and webcam frames.
 
-use super::AppState;
+use super::{AppState, lock};
+use crate::card::{Record, short_id};
 use crate::scan::{Found, ScanSummary, scan_bytes};
+use crate::store::{CardStore, Source};
 use crate::{Error, Result};
 use axum::Json;
 use axum::body::Bytes;
@@ -26,10 +28,48 @@ pub(super) fn found_json(f: &Found) -> Value {
     })
 }
 
-fn summary_json(s: &ScanSummary, ms: u128) -> Value {
+/// A one-line summary of an opened record, for the scanner.
+fn detail(r: &Record) -> String {
+    match r {
+        Record::Person(p) => format!("{} · issued by {}", p.name, p.issuer),
+        Record::Household(h) => format!("{} member(s) · {}", h.members.len(), h.location_hint),
+    }
+}
+
+/// Stores every found card, and adds its id and summary when unlocked.
+fn store_and_describe(
+    s: &AppState,
+    summary: &ScanSummary,
+    sources: &[Source],
+) -> Result<Vec<Value>> {
+    let op = lock(&s.op).clone();
+    let store = CardStore::new(&op);
+    let keys = lock(&s.keys);
+    summary
+        .found
+        .iter()
+        .zip(sources)
+        .map(|(f, source)| {
+            store.add(f, source.clone())?;
+            let mut v = found_json(f);
+            if let Some(k) = keys.as_ref() {
+                if let Ok(r) = k
+                    .open(&f.envelope.sealed)
+                    .and_then(|p| Record::from_bytes(&p))
+                {
+                    v["short_id"] = json!(short_id(r.kind(), r.card_id()));
+                    v["detail"] = json!(detail(&r));
+                }
+            }
+            Ok(v)
+        })
+        .collect()
+}
+
+fn summary_json(s: &ScanSummary, found: Vec<Value>, ms: u128) -> Value {
     json!({
         "photos": s.photos,
-        "found": s.found.iter().map(found_json).collect::<Vec<_>>(),
+        "found": found,
         "failures": s.failures.iter().map(|(photo, reason)| json!({ "photo": photo, "reason": reason })).collect::<Vec<_>>(),
         "ms": ms,
     })
@@ -48,9 +88,11 @@ async fn scan_blocking(photos: Vec<(String, Bytes)>) -> Result<(ScanSummary, u12
     .map_err(|_| Error::Io(std::io::Error::other("scanning failed")))
 }
 
-pub(super) async fn frame(State(_s): State<AppState>, body: Bytes) -> Result<Json<Value>> {
+pub(super) async fn frame(State(s): State<AppState>, body: Bytes) -> Result<Json<Value>> {
     let (summary, ms) = scan_blocking(vec![("webcam frame".into(), body)]).await?;
-    Ok(Json(summary_json(&summary, ms)))
+    let sources = vec![Source::Webcam; summary.found.len()];
+    let found = store_and_describe(&s, &summary, &sources)?;
+    Ok(Json(summary_json(&summary, found, ms)))
 }
 
 /// A failed upload keeps its own status, so an upload over the size limit is
@@ -64,7 +106,7 @@ fn upload_error(e: &MultipartError) -> Response {
 }
 
 pub(super) async fn photos(
-    State(_s): State<AppState>,
+    State(s): State<AppState>,
     mut form: Multipart,
 ) -> std::result::Result<Json<Value>, Response> {
     let mut photos = Vec::new();
@@ -79,5 +121,11 @@ pub(super) async fn photos(
     let (summary, ms) = scan_blocking(photos)
         .await
         .map_err(IntoResponse::into_response)?;
-    Ok(Json(summary_json(&summary, ms)))
+    let sources: Vec<Source> = summary
+        .found_from
+        .iter()
+        .map(|name| Source::Photo(name.clone()))
+        .collect();
+    let found = store_and_describe(&s, &summary, &sources).map_err(IntoResponse::into_response)?;
+    Ok(Json(summary_json(&summary, found, ms)))
 }
