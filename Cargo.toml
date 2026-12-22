@@ -28,6 +28,8 @@ getrandom = "0.4.4"
 crypto_box = { version = "0.9.1", features = ["seal", "getrandom"] }
 age = "0.12.1"
 postcard = { version = "1.1.3", features = ["use-std"] }
+image = { version = "0.25.9", default-features = false, features = ["png", "jpeg"] }
+sha2 = "0.11.0"
 
 [lints.clippy]
 missing_errors_doc = "warn"

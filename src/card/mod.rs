@@ -1,10 +1,14 @@
 //! Cards: the records they carry, the `IDHR` envelope around the sealed
 //! record, and the short id printed on each card.
 
+mod build;
 mod envelope;
+mod fit;
 mod record;
 
+pub use build::{BuiltCard, StudioResult, Suggestion, build_card};
 pub use envelope::{Envelope, HEADER_LEN, SIGNATURE_LEN};
+pub use fit::{FittedImage, fit_image};
 pub use record::{
     CardImage, Group, HouseholdRecord, ImageKind, Member, Needs, PersonRecord, Record, Triage,
     TriageCategory,
