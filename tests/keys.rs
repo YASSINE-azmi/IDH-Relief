@@ -77,3 +77,32 @@ fn import_export_public_round_trip() {
     std::fs::write(&bad, "hello\nAAAA\n").unwrap();
     assert!(import_public(&mut other, &bad).is_err());
 }
+
+/// `keygen` waits for the passphrase; what the app saves meanwhile must stay.
+#[test]
+fn create_keys_keeps_settings_saved_meanwhile() {
+    let (_d, mut waiting) = op();
+    let mut app = Operation::open(&waiting.root).unwrap();
+    app.settings.issuer = "Clinic 9".into();
+    app.save().unwrap();
+    let pk = create_keys(&mut waiting, "correct horse").unwrap();
+    let saved = Operation::open(&waiting.root).unwrap().settings;
+    assert_eq!(saved.issuer, "Clinic 9");
+    assert_eq!(saved.public_key_b64, Some(pk.to_b64()));
+}
+
+#[test]
+fn create_keys_keeps_a_public_key_imported_meanwhile() {
+    let (_d, mut main) = op();
+    create_keys(&mut main, "correct horse").unwrap();
+    let file = main.root.join("public.key");
+    export_public(&main, &file).unwrap();
+
+    let (_d2, mut waiting) = op();
+    let mut app = Operation::open(&waiting.root).unwrap();
+    import_public(&mut app, &file).unwrap();
+    assert!(create_keys(&mut waiting, "correct horse").is_err());
+    let saved = Operation::open(&waiting.root).unwrap().settings;
+    assert_eq!(saved.public_key_b64, main.settings.public_key_b64);
+    assert!(!waiting.root.join("private.key").exists());
+}

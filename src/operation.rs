@@ -110,6 +110,14 @@ impl Operation {
         })
     }
 
+    /// Reads the settings from disk again. Call it before changing and saving
+    /// them: the app and a command may be open on the same folder, and saving
+    /// an old copy would undo what the other one saved.
+    pub(crate) fn reload(&mut self) -> Result<()> {
+        *self = Self::open(&self.root)?;
+        Ok(())
+    }
+
     /// Writes `operation.json`. The file is replaced in one step, so a crash
     /// never leaves half a file.
     ///
@@ -145,6 +153,8 @@ impl Operation {
     /// As [`Operation::issued`], or [`Error::Io`] if the index can't be written.
     pub fn record_issued(&self, entry: IssuedEntry) -> Result<()> {
         // Two cards made at once must not both read the old index.
+        // shortcut: covers this process only, so `make-card` beside the app could
+        // lose an entry; use a file lock once the Rust minimum has `File::lock` (1.89).
         static INDEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _guard = INDEX
             .lock()

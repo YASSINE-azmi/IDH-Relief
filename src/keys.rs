@@ -98,17 +98,16 @@ pub(crate) fn generate(passphrase_text: &str) -> Result<NewKeys> {
 /// Checks again and writes the files. Callers that share `op` hold its lock
 /// here, so two creations at once can't mix their files.
 pub(crate) fn install(op: &mut Operation, new: &NewKeys) -> Result<PublicKey> {
+    op.reload()?;
     check_no_keys(op)?;
-    // Settings first: if the key file then fails, undo them, so the operation
-    // never ends up with a key file it can't use.
+    // Private key first: after a power cut between the two, unlocking restores
+    // the public key, but a public key alone would make cards nobody can read.
+    let private = op.root.join(PRIVATE_FILE);
+    write_atomic(&private, &new.encrypted)?;
     op.settings.public_key_b64 = Some(new.public.to_b64());
     if let Err(e) = op.save() {
         op.settings.public_key_b64 = None;
-        return Err(e);
-    }
-    if let Err(e) = write_atomic(&op.root.join(PRIVATE_FILE), &new.encrypted) {
-        op.settings.public_key_b64 = None;
-        let _ = op.save();
+        let _ = std::fs::remove_file(private); // nothing is sealed to it yet
         return Err(e);
     }
     Ok(new.public.clone())
@@ -208,6 +207,7 @@ pub fn import_public_text(op: &mut Operation, text: &str) -> Result<()> {
         ));
     }
     let pk = PublicKey::from_b64(lines.next().unwrap_or_default())?;
+    op.reload()?;
     if has_private_key(op) && op.settings.public_key_b64.as_deref() != Some(pk.to_b64().as_str()) {
         return Err(Error::InvalidInput(
             "this operation has its own keys; importing another public key would orphan them"

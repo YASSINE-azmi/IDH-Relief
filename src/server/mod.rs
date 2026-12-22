@@ -50,7 +50,7 @@ impl AppState {
     /// settings would erase them.
     fn operation(&self) -> Result<MutexGuard<'_, Operation>> {
         let mut op = lock(&self.op);
-        *op = Operation::open(&op.root)?;
+        op.reload()?;
         Ok(op)
     }
 }
