@@ -89,9 +89,15 @@ fn read_prints_the_record_after_unlock() {
         name: "Yusuf".into(),
         ..Default::default()
     });
-    let card = idh_relief::card::build_card(record, None, idh_relief::card::Tier::Standard, &pk)
-        .unwrap()
-        .card;
+    let face = image::RgbImage::from_pixel(64, 64, image::Rgb([90, 120, 60]));
+    let card = idh_relief::card::build_card(
+        record,
+        Some((&face, idh_relief::card::ImageKind::Portrait)),
+        idh_relief::card::Tier::Standard,
+        &pk,
+    )
+    .unwrap()
+    .card;
     let pic = card.matrix.render(&idh_smc::RenderOptions::default());
     let photo = dir.path().join("card.png");
     image::GrayImage::from_raw(pic.width, pic.height, pic.data)
@@ -104,7 +110,11 @@ fn read_prints_the_record_after_unlock() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert!(String::from_utf8_lossy(&out.stdout).contains("\"Yusuf\""));
+    let printed: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(printed["Person"]["name"], "Yusuf");
+    // The image's size, not thousands of lines of its bytes.
+    let packed = printed["Person"]["image"]["packed"].as_str().unwrap();
+    assert!(packed.ends_with(" bytes"), "{packed}");
     let out = run(&["scan", "--operation", op, photo.to_str().unwrap()]);
     assert!(String::from_utf8_lossy(&out.stdout).contains("1 card(s) found"));
 }

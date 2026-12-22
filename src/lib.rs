@@ -152,7 +152,8 @@ fn scan_cmd(folder: &std::path::Path, photos: &[std::path::PathBuf]) -> Result<(
 }
 
 /// Reads the first card in a photo, unlocks the keys and prints the record
-/// as JSON (to the terminal only; nothing is written to disk).
+/// as JSON, with the size of its image instead of the image (to the terminal
+/// only; nothing is written to disk).
 fn read_cmd(folder: &std::path::Path, photo: &std::path::Path) -> Result<()> {
     let op = operation::Operation::open(folder)?;
     let mut why = "no code found".to_owned();
@@ -164,9 +165,15 @@ fn read_cmd(folder: &std::path::Path, photo: &std::path::Path) -> Result<()> {
         })?;
     let unlocked = keys::unlock(&op, &read_passphrase("Passphrase")?)?;
     let record = card::Record::from_bytes(&unlocked.open(&found.envelope.sealed)?)?;
-    let json =
-        serde_json::to_string_pretty(&record).map_err(|e| Error::InvalidInput(e.to_string()))?;
-    println!("{json}");
+    let mut json = serde_json::to_value(&record).map_err(|e| Error::InvalidInput(e.to_string()))?;
+    if let Some(image) = record.image() {
+        let body = match record {
+            card::Record::Person(_) => "Person",
+            card::Record::Household(_) => "Household",
+        };
+        json[body]["image"]["packed"] = format!("{} bytes", image.packed.len()).into();
+    }
+    println!("{json:#}");
     Ok(())
 }
 
