@@ -232,3 +232,14 @@ fn utf8_record_survives_full_chain() {
     let opened = crypto::open(&sk, &parsed.sealed).unwrap();
     assert_eq!(Record::from_bytes(&opened).unwrap(), record);
 }
+
+/// Record files written by hand: everything but the triage category can be
+/// left out, and a misspelled field is an error, not a missing allergy.
+#[test]
+fn record_files_may_leave_fields_out_but_not_misspell_them() {
+    let parse = serde_json::from_str::<Record>;
+    assert!(parse(r#"{"Person":{"name":"A","triage":{"category":"Immediate"}}}"#).is_ok());
+    assert!(parse(r#"{"Household":{"members":[{"name":"Ali"}]}}"#).is_ok());
+    let typo = parse(r#"{"Person":{"name":"A","alergies":"penicillin"}}"#).unwrap_err();
+    assert!(typo.to_string().contains("alergies"), "{typo}");
+}

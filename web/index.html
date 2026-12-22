@@ -24,7 +24,8 @@
         <h2>Operation</h2>
         <form id="op-form" class="row">
           <label class="field"><span>Name</span><input id="op-name" required maxlength="100"></label>
-          <label class="field"><span>Issuer (printed on cards: team, clinic or shelter)</span><input id="op-issuer" maxlength="60"></label>
+          <label class="field"><span>Issuer (printed on cards: team, clinic or shelter)</span><input id="op-issuer" maxlength="60" aria-describedby="op-issuer-note"></label>
+          <p class="hint" id="op-issuer-note" hidden>Printed cards can show only Latin letters: other letters in the issuer print as “?”. The sealed record keeps them.</p>
           <button type="submit">Save</button>
         </form>
         <p id="op-status" class="status" role="status"></p>
@@ -79,7 +80,7 @@
             <label class="field"><span>Relative's phone</span><input id="p-phone" maxlength="30"></label>
           </div>
         </fieldset>
-        <fieldset id="c-household" hidden>
+        <fieldset id="c-household" hidden disabled>
           <legend>Household</legend>
           <div class="row">
             <label class="field"><span>Location hint</span><input id="h-location" maxlength="120"></label>

@@ -64,8 +64,10 @@ export function mountCards() {
     return label;
   }));
   $('c-kind').addEventListener('change', () => {
-    $('c-person').hidden = $('c-kind').value !== 'Person';
-    $('c-household').hidden = $('c-kind').value !== 'Household';
+    for (const [id, kind] of [['c-person', 'Person'], ['c-household', 'Household']]) {
+      // Disabled too: an invalid value in a hidden field would block the form without a message.
+      $(id).hidden = $(id).disabled = $('c-kind').value !== kind;
+    }
   });
 
   let lastId = '';

@@ -37,6 +37,10 @@ const MODULE_MIN_MM: f32 = 0.55;
 const A5_CODE_MM: f32 = 138.0;
 const A4_CODE_MM: f32 = 190.0;
 const PT_PER_MM: f32 = 72.0 / 25.4;
+/// Left edge of the text when the code is narrower than the page.
+const TEXT_MARGIN: f32 = 30.0;
+/// Longest issuer line: capitals of this length still fit an A5 page.
+const LINE_CHARS: usize = 44;
 
 /// Page and module size for a code version: A5 when the code and its
 /// 4-module quiet zone fit 138 mm at 0.55–0.65 mm per module, else A4
@@ -112,6 +116,30 @@ fn pdf_text(s: &str) -> String {
         .collect()
 }
 
+/// Breaks `s` at spaces (or inside longer words) into lines of at most
+/// [`LINE_CHARS`] characters. Three lines fit under every code; the rest of a
+/// longer text is left out.
+fn wrap(s: &str) -> Vec<String> {
+    let mut lines = vec![String::new()];
+    for word in s.split_whitespace() {
+        let chars: Vec<char> = word.chars().collect();
+        for piece in chars.chunks(LINE_CHARS) {
+            let last = lines.len() - 1;
+            let used = lines[last].chars().count();
+            if used == 0 {
+                lines[last].extend(piece);
+            } else if used + 1 + piece.len() <= LINE_CHARS {
+                lines[last].push(' ');
+                lines[last].extend(piece);
+            } else {
+                lines.push(piece.iter().collect());
+            }
+        }
+    }
+    lines.truncate(3);
+    lines
+}
+
 /// A one-page, uncompressed PDF for `card`. The embedded code is decoded back
 /// before it is written.
 ///
@@ -127,6 +155,7 @@ pub fn card_pdf(card: &BuiltCard, meta: &PrintMeta) -> Result<Vec<u8>> {
     let (pw, ph) = page.points();
     let code_pt = side as f32 * module_mm * PT_PER_MM;
     let (x, y) = ((pw - code_pt) / 2.0, ph - 40.0 - code_pt);
+    let text_x = x.min(TEXT_MARGIN);
 
     let mut content = String::new();
     let _ = writeln!(
@@ -137,7 +166,7 @@ pub fn card_pdf(card: &BuiltCard, meta: &PrintMeta) -> Result<Vec<u8>> {
     let text = |c: &mut String, size: u8, at: f32, s: &str| {
         let _ = writeln!(
             c,
-            "BT /F1 {size} Tf {x:.3} {at:.3} Td ({}) Tj ET",
+            "BT /F1 {size} Tf {text_x:.3} {at:.3} Td ({}) Tj ET",
             pdf_text(s)
         );
     };
@@ -159,13 +188,10 @@ pub fn card_pdf(card: &BuiltCard, meta: &PrintMeta) -> Result<Vec<u8>> {
     );
     line -= 16.0;
     if !meta.issuer.is_empty() {
-        text(
-            &mut content,
-            11,
-            line,
-            &format!("Issued by {}", meta.issuer),
-        );
-        line -= 16.0;
+        for part in wrap(&format!("Issued by {}", meta.issuer)) {
+            text(&mut content, 11, line, &part);
+            line -= 16.0;
+        }
     }
     if let Some(t) = meta.triage {
         let (rgb, label) = match t {
@@ -177,7 +203,8 @@ pub fn card_pdf(card: &BuiltCard, meta: &PrintMeta) -> Result<Vec<u8>> {
         line -= 22.0;
         let _ = writeln!(
             content,
-            "q {rgb} rg {x:.3} {line:.3} {code_pt:.3} 22 re f Q"
+            "q {rgb} rg {text_x:.3} {line:.3} {:.3} 22 re f Q",
+            pw - 2.0 * text_x
         );
         text(&mut content, 9, line - 12.0, &format!("Triage: {label}"));
     }
@@ -256,6 +283,16 @@ mod tests {
             }
         }
         assert!(verify(side, &px, &m).is_err());
+    }
+
+    #[test]
+    fn long_issuer_wraps() {
+        assert_eq!(wrap("Issued by Clinic 3"), ["Issued by Clinic 3"]);
+        let long = format!("Issued by {} {}", "Mobile clinic".repeat(2), "W".repeat(60));
+        let lines = wrap(&long);
+        assert_eq!(lines.len(), 3);
+        assert!(lines.iter().all(|l| l.chars().count() <= LINE_CHARS));
+        assert_eq!(lines.concat().replace(' ', ""), long.replace(' ', ""));
     }
 
     #[test]

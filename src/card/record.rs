@@ -31,13 +31,16 @@ pub enum TriageCategory {
 
 /// A triage assessment.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Triage {
     /// The category.
     pub category: TriageCategory,
     /// When it was assessed, in minutes since 2026-01-01 UTC. Issuing a card
     /// sets a zero to the issue time.
+    #[serde(default)]
     pub at_min: u32,
     /// A short note.
+    #[serde(default)]
     pub note: String,
 }
 
@@ -62,7 +65,7 @@ pub struct CardImage {
 
 /// A person card's record.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)] // a misspelled `allergies` must not vanish
 pub struct PersonRecord {
     /// Random 64-bit card id.
     pub card_id: u64,
@@ -128,7 +131,8 @@ impl Needs {
 }
 
 /// A household member (members carry no photos).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Member {
     /// Name.
     pub name: String,
@@ -142,7 +146,7 @@ pub struct Member {
 
 /// A household card's record.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct HouseholdRecord {
     /// Random 64-bit card id.
     pub card_id: u64,

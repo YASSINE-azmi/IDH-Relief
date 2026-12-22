@@ -1,4 +1,4 @@
-> Vendored from IDH-SMC `idh-wasm/web/shared/` at commit 62ad7f8. Change the modules there, then copy them here.
+> Vendored from IDH-SMC `idh-wasm/web/shared/` at commit f0a8873. Change the modules there, then copy them here.
 
 # Shared lab and scanner modules
 
@@ -10,7 +10,8 @@ backend (`../backend-wasm.js`) or on any server that returns the same JSON.
 
 ```js
 {
-  caps: { maxTrials, maxTrialsHighVersion, defaultVersion },
+  caps: { maxTrials, maxTrialsHighVersion, defaultVersion,
+          maxTotalTrials },              // optional: a cap over the whole sweep
   encode(input, version, ecc)            // → Promise<EncodeReport>
   run(params)                            // → Promise<LabReport>
   sweep(params, param, [from, to], steps, trials, onProgress, signal)
