@@ -7,12 +7,17 @@ let onStatus = () => {};
 /** Whether a field differs from what was last saved (kept in `defaultValue`). */
 const unsaved = (id) => $(id).value !== $(id).defaultValue;
 
+function unsavedNote() {
+  $('op-status').textContent = unsaved('op-name') || unsaved('op-issuer') ? 'Not saved yet.' : '';
+}
+
 /** Saves the name and issuer. */
 async function saveOperation() {
-  const s = await post('/api/operation', { name: $('op-name').value, issuer: $('op-issuer').value });
-  $('op-name').value = s.name;
-  $('op-issuer').value = s.issuer;
-  $('op-status').textContent = '';
+  const [name, issuer] = [$('op-name').value, $('op-issuer').value];
+  const s = await post('/api/operation', { name, issuer });
+  // Saved text is no longer an edit, but anything typed since then still is.
+  $('op-name').defaultValue = name;
+  $('op-issuer').defaultValue = issuer;
   return s;
 }
 
@@ -27,6 +32,7 @@ function show(s) {
     if (!unsaved(id)) $(id).value = saved; // typed text is never thrown away
     $(id).defaultValue = saved;
   }
+  unsavedNote();
   issuerNote();
   const haveKeys = s.has_private_key;
   const imported = !haveKeys && s.public_key;
@@ -49,8 +55,8 @@ async function run(statusEl, f) {
   buttons.forEach((b) => { b.disabled = true; }); // no second click while working
   try {
     const s = await f();
-    if (s?.name !== undefined) show(s);
     statusEl.textContent = '';
+    if (s?.name !== undefined) show(s);
     return true;
   } catch (e) {
     statusEl.textContent = `Error: ${e.message}`;
@@ -64,9 +70,7 @@ async function run(statusEl, f) {
 export async function mountOperation(onChange) {
   onStatus = onChange;
   $('op-issuer').addEventListener('input', issuerNote);
-  $('op-form').addEventListener('input', () => {
-    $('op-status').textContent = unsaved('op-name') || unsaved('op-issuer') ? 'Not saved yet.' : '';
-  });
+  $('op-form').addEventListener('input', unsavedNote);
   $('op-form').addEventListener('submit', (e) => {
     e.preventDefault();
     run($('op-status'), saveOperation);
