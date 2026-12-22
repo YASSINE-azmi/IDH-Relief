@@ -1,16 +1,63 @@
-# IDH Relief
+# IDH Relief Cards
 
-An offline disaster-response suite built on the [`idh-smc`](https://github.com/YASSINE-azmi/IDH-SMC) matrix-code crate.
+Phase 1 of the IDH Relief offline disaster-response suite.
 
-**Phase 1 — v0.1.0: IDH Relief Cards** (in development). Relief teams, field clinics and shelters create encrypted, print-ready cards — identity, medical, triage and household — that carry structured records and one exact lossless image (a portrait or a medical image), and read them back offline from a photo or a webcam, even when the card is tilted, badly lit or partly damaged.
+Relief teams, field clinics and shelters make encrypted, print-ready cards that carry structured records (identity, medical, triage, household) and one exact, lossless image, and read them back offline from a photo or a webcam, even when the card is tilted, badly lit or partly damaged. The cards are matrix codes from the [`idh-smc`](https://github.com/YASSINE-azmi/IDH-SMC) crate.
 
-**Phase 2 — v0.2.0: IDH Relief Aerial** (planned): single-sheet banner codes on roofs and tents, drone-photo geolocation and an offline rescue map. The field cards are the data layer Phase 2 builds on.
+![The Cards tab with a new person card](docs/images/cards.png)
 
 - **Offline:** one laptop, a local web interface on `127.0.0.1`, no network use.
-- **Private:** every card is sealed to the operation's public key; the private key stays on the laptop, protected by a passphrase; nothing personal is written to disk in plaintext.
+- **Private:** every card is sealed to the operation's public key. The private key stays on the laptop, protected by a passphrase, and nothing personal is written to disk in plaintext.
+- **Exact:** the stored image comes back bit for bit, or the card is reported as unreadable.
+- **Testable:** a built-in lab shows how much tilt, blur, noise or dirt a code survives.
+
+## Install
+
+You need [Rust](https://rustup.rs) 1.85 or newer. Until `idh-smc` is on crates.io, clone both repositories side by side:
+
+```sh
+git clone https://github.com/YASSINE-azmi/IDH-SMC
+git clone https://github.com/YASSINE-azmi/IDH-Relief
+cd IDH-Relief
+cargo install --path .
+```
+
+## Quick start
+
+```sh
+idh-relief serve --operation my-operation
+```
+
+1. The browser opens. On **Operation**, enter the issuer, choose a passphrase and create the keys. The passphrase can't be recovered.
+2. On **Cards**, fill in a person or household card, make it, and download the PDF. Print it at 100 %.
+3. On **Scan**, upload a photo of the printed card or hold it in front of the webcam. Unlock the keys to read it.
+
+The [user guide](docs/USER_GUIDE.md) covers printing, photographing, several laptops, the lab and the command line.
+
+## Known limits
+
+- **Everything personal is encrypted.** A responder without an unlocked laptop sees only the printed triage color band and short id, until the card is scanned at a station or clinic that holds the private key.
+- **Cards aren't signed yet.** Anyone with the public key can make a valid-looking card. The scanned-card list flags duplicate ids; sender signatures are planned for v0.2.0, and the card format has room for them.
+- **The webcam suits Standard cards** and a camera with autofocus. Read Full cards from photos.
+- **A card is as current as its issue time.** Print a new one when the facts change.
+- **Phones can't connect to the app.** Take the photo with the phone and copy it to the laptop.
+- **Print and photo results so far come from simulated photos** (tilt, blur, noise, uneven light, dirt, JPEG), not from a printed test set. Scan one printed card before relying on a batch.
+
+## Security notes
+
+- Records are sealed with X25519 and XSalsa20-Poly1305 (`crypto_box` sealed boxes). The private key file is encrypted with the passphrase (`age`, scrypt).
+- The server accepts requests only for `127.0.0.1` or `localhost`, and every API call needs a random key made at each start.
+- While the keys are unlocked, anyone at the laptop can read the cards: lock them when you step away.
+- Scanned cards are stored sealed, along with the scan time and the photo's file name.
+- The code has had no independent security audit.
+
+## Roadmap
+
+**v0.2.0, IDH Relief Aerial** (planned): single-sheet banner codes on roofs and tents, drone-photo geolocation and an offline rescue map. The field cards are the data layer it builds on.
 
 ## Documentation
 
+- [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) — how to use the app
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — how the app is organized
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — engineering decisions
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — how to build, test and contribute
