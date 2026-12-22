@@ -34,9 +34,11 @@ pub struct MadeCard {
 /// [`Error::InvalidInput`] if the bytes aren't a supported image or the
 /// image is too large.
 pub fn load_image(bytes: &[u8]) -> Result<RgbImage> {
-    let (mut img, orientation) = decode_limited(bytes)?;
+    let (img, orientation) = decode_limited(bytes)?;
+    // RGB8 first: turning a larger pixel format would need far more memory.
+    let mut img = DynamicImage::ImageRgb8(img.into_rgb8());
     img.apply_orientation(orientation);
-    Ok(img.to_rgb8())
+    Ok(img.into_rgb8())
 }
 
 /// Decodes a PNG or JPEG within the size limits of [`load_image`]. The pixels

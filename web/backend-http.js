@@ -28,19 +28,17 @@ const reports = (r) => r.found.map((f) => report(f, r.ms));
 // The server accepts 64 MB per upload; this leaves room for the form's own bytes.
 const MAX_UPLOAD_MB = 63;
 
-const count = (n) => Math.max(1, Math.trunc(n) || 1);
-
 /**
  * `onStart` runs when a photo upload begins. `onScan` gets the server's
  * summary after every photo upload, and after a webcam frame that held a card.
  */
 export function createHttpBackend(onStart, onScan) {
   return {
-    caps: { maxTrials: 500, maxTrialsHighVersion: 500, defaultVersion: 40 },
+    caps: { maxTrials: 500, maxTrialsHighVersion: 500, maxTotalTrials: 500, defaultVersion: 40 },
     encode: (input, version, ecc) => post('/api/lab/encode', { input, version, ecc }),
     run: (params) => post('/api/lab/run', params),
     async sweep(params, param, range, steps, trials, onProgress, signal) {
-      const { id } = await post('/api/lab/sweep', { params, param, range, steps: count(steps), trials: count(trials) });
+      const { id } = await post('/api/lab/sweep', { params, param, range, steps, trials });
       const path = `/api/lab/sweep/${id}`;
       let shown = 0;
       let done = false;

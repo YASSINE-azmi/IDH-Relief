@@ -1,4 +1,4 @@
-// Vendored from IDH-SMC idh-wasm/web/shared/lab.js at commit 62ad7f8; change it there, then copy it here.
+// Vendored from IDH-SMC idh-wasm/web/shared/lab.js at commit f0a8873; change it there, then copy it here.
 // The robustness lab: encode something, photograph it with simulated damage,
 // decode it, and check the result bit for bit. Works with any backend that
 // implements the interface in README.md.
@@ -30,8 +30,13 @@ function field(label, input) {
   return el('label', { className: 'field' }, el('span', {}, label), input);
 }
 
+const whole = (v, min) => Math.max(min, Math.trunc(Number(v)) || min);
+
 export function mountLab(root, backend) {
   const { caps } = backend;
+  const capText = caps.maxTotalTrials
+    ? `At most ${caps.maxTotalTrials} trials in total, shared between the points.`
+    : `Trials per point are capped at ${caps.maxTrials}, or ${caps.maxTrialsHighVersion} for versions 65 and up.`;
   const text = el('textarea', { rows: 3, value: 'Water point B-12: 2,000 L, chlorinated 08:00' });
   const file = el('input', { type: 'file', accept: 'image/*' });
   const side = el('select', {}, ...[32, 48, 64, 96].map((s) => el('option', { value: s, textContent: `${s} px`, selected: s === 64 })));
@@ -82,7 +87,7 @@ export function mountLab(root, backend) {
       report),
     el('div', { className: 'card' },
       el('h2', {}, 'Sweep'),
-      el('p', { className: 'hint', textContent: `Runs the settings above over a range of one damage value. Trials per point are capped at ${caps.maxTrials}, or ${caps.maxTrialsHighVersion} for versions 65 and up.` }),
+      el('p', { className: 'hint', textContent: `Runs the settings above over a range of one damage value. ${capText}` }),
       el('div', { className: 'row' }, field('Parameter', param), field('From', from), field('To', to), field('Steps', steps), field('Trials per point', trials)),
       el('div', { className: 'row' }, sweepBtn, cancel, progress),
       sweepStatus,
@@ -104,10 +109,10 @@ export function mountLab(root, backend) {
     }
     return {
       input,
-      version: version.value === '' ? null : Number(version.value),
+      version: version.value === '' ? null : whole(version.value, 1),
       ecc: ecc.value,
       distortion,
-      seed: Number(seed.value) || 0,
+      seed: whole(seed.value, 0),
     };
   }
 
@@ -153,8 +158,8 @@ export function mountLab(root, backend) {
     const shown = [];
     try {
       const p = await params();
-      const n = Math.min(Math.max(Number(trials.value) || 1, 1), caps.maxTrials);
-      const r = await backend.sweep(p, param.value, [Number(from.value), Number(to.value)], Number(steps.value), n,
+      const n = Math.min(whole(trials.value, 1), caps.maxTrials);
+      const r = await backend.sweep(p, param.value, [Number(from.value), Number(to.value)], whole(steps.value, 1), n,
         (pr) => {
           progress.value = pr.done / pr.total;
           shown.push(pr.point);
@@ -178,6 +183,10 @@ export function mountLab(root, backend) {
 
 /** Success rate against the swept value, as an inline SVG line chart. */
 function drawChart(root, points, param) {
+  if (points.length === 0) {
+    root.replaceChildren();
+    return;
+  }
   const W = 480, H = 220, L = 44, B = 32, T = 10, R = 12;
   const xs = points.map((p) => p.x);
   const [lo, hi] = [Math.min(...xs), Math.max(...xs)];

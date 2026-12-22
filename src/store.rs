@@ -273,7 +273,9 @@ impl CardStore {
             let positions: Vec<(f64, f64)> = merged
                 .iter()
                 .filter_map(|(r, _)| match r {
-                    Record::Household(h) => h.gps,
+                    Record::Household(h) => h
+                        .gps
+                        .filter(|(lat, lon)| lat.is_finite() && lon.is_finite()),
                     Record::Person(_) => None,
                 })
                 .collect();

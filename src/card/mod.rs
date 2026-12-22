@@ -31,7 +31,8 @@ pub enum CardKind {
 pub enum Tier {
     /// Up to version 65 at ECC Medium: records and a 48–64 px portrait.
     Standard = 1,
-    /// Up to version 80 at ECC Quartile: a larger or medical image.
+    /// Up to version 80 at ECC Quartile: a medical image, or a portrait that
+    /// doesn't fit Standard.
     Full = 2,
 }
 

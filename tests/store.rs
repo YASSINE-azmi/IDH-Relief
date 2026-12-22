@@ -193,6 +193,18 @@ fn gps_150m_apart_is_location_conflict() {
     let view = store.view(&keys).unwrap();
     let h8 = view.cards.iter().find(|e| e.card_id == 8).unwrap();
     assert!(h8.conflicts.is_empty());
+    // A position that isn't a number says nothing about distance.
+    for (issued, lat) in [(100, 33.5), (200, f64::NAN)] {
+        store
+            .add(
+                &found(&keys, &household(9, issued, (lat, -7.6))),
+                Source::Webcam,
+            )
+            .unwrap();
+    }
+    let view = store.view(&keys).unwrap();
+    let h9 = view.cards.iter().find(|e| e.card_id == 9).unwrap();
+    assert!(h9.conflicts.is_empty());
 }
 
 #[test]

@@ -1,4 +1,4 @@
-// Vendored from IDH-SMC idh-wasm/web/shared/image.js at commit 62ad7f8; change it there, then copy it here.
+// Vendored from IDH-SMC idh-wasm/web/shared/image.js at commit f0a8873; change it there, then copy it here.
 // Small helpers shared by the demo pages: base64 and drawing images.
 
 /** Base64 of a byte array (chunked, so large photos don't overflow the stack). */
