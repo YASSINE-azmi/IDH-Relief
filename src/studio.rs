@@ -8,7 +8,7 @@ use crate::{Error, Result, keys};
 use image::RgbImage;
 
 /// Largest uploaded image side, in pixels.
-pub const MAX_IMAGE_SIDE: u32 = 8_000;
+pub const MAX_IMAGE_SIDE: u32 = 8_192;
 /// Most memory an uploaded image may need while decoding.
 const MAX_IMAGE_ALLOC: u64 = 512 * 1024 * 1024;
 

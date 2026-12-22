@@ -384,6 +384,57 @@ async fn scanned_card_appears_in_the_list_after_unlock() {
     assert!(list.contains(r#""cards":[]"#), "{list}");
 }
 
+/// Everything entered on a household card and a triaged person card comes
+/// back in the list, with links to other cards as short ids.
+#[tokio::test]
+async fn list_returns_every_field() {
+    use base64::Engine;
+    let (_dir, app) = app_with_keys().await;
+    let household = r#"{"record":{"Household":{"location_hint":"Block C","gps":[33.5,-7.6],
+        "members":[{"name":"Omar","age":8,"group":"Child","person_id":0}],"injured":[1,2,3],
+        "trapped":4,"needs":40,"contact_phone":"555-0100","note":"2nd floor"}},"tier":"Standard"}"#;
+    let person = r#"{"record":{"Person":{"name":"Amina","household_id":0,
+        "triage":{"category":"Delayed","at_min":0,"note":"arm"}}},"tier":"Standard"}"#;
+    json(
+        &app,
+        "POST",
+        "/api/keys/unlock",
+        r#"{"passphrase":"password1"}"#,
+    )
+    .await;
+    for card in [household, person] {
+        let made = json(&app, "POST", "/api/cards", card).await;
+        let png = base64::engine::general_purpose::STANDARD
+            .decode(made["preview_png_b64"].as_str().unwrap())
+            .unwrap();
+        let req = Request::post("/api/scan/frame")
+            .header("host", HOST_OK)
+            .header("x-relief-token", TOKEN)
+            .body(Body::from(png))
+            .unwrap();
+        assert_eq!(
+            app.clone().oneshot(req).await.unwrap().status(),
+            StatusCode::OK
+        );
+    }
+    let list = json(&app, "GET", "/api/cards", "").await;
+    let record = |kind: &str| {
+        let cards = list["cards"].as_array().unwrap();
+        let card = cards.iter().find(|c| c["kind"] == kind).unwrap();
+        card["record"][kind].clone()
+    };
+    let h = record("Household");
+    assert_eq!(h["needs"], 40);
+    assert_eq!(h["injured"], serde_json::json!([1, 2, 3]));
+    assert_eq!(h["members"][0]["person_id"], "P-0000-0000-00000");
+    let p = record("Person");
+    assert_eq!(p["household_id"], "H-0000-0000-00000");
+    assert_eq!(
+        p["triage"]["at_min"], p["issued_min"],
+        "stamped when issued"
+    );
+}
+
 const LAB_PARAMS: &str =
     r#"{"input":{"bytes_b64":"aGVsbG8="},"version":1,"ecc":"M","distortion":{},"seed":0}"#;
 

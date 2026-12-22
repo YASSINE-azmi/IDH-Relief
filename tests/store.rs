@@ -62,7 +62,7 @@ fn same_card_scanned_three_times_is_one_entry() {
     let view = store.view(&keys).unwrap();
     assert_eq!(view.cards.len(), 1);
     assert_eq!(view.cards[0].sightings.len(), 3);
-    assert_eq!(view.cards[0].history, 0);
+    assert!(view.cards[0].history.is_empty());
     assert_eq!(view.cards[0].kind, CardKind::Person);
     assert_eq!(std::fs::read_dir(op.root.join("cards")).unwrap().count(), 1);
 }
@@ -80,7 +80,7 @@ fn newer_issue_time_wins() {
     let view = store.view(&keys).unwrap();
     assert_eq!(view.cards.len(), 1);
     assert_eq!(view.cards[0].current, person(1, 200, "New name"));
-    assert_eq!(view.cards[0].history, 1);
+    assert_eq!(view.cards[0].history, [person(1, 100, "Old name")]);
     assert!(view.cards[0].conflicts.is_empty());
 }
 
@@ -114,7 +114,7 @@ fn same_id_same_time_different_content_is_duplicate_conflict() {
     let view = store.view(&keys).unwrap();
     assert_eq!(view.cards.len(), 1);
     assert_eq!(view.cards[0].conflicts, vec![Conflict::DuplicateId]);
-    assert_eq!(view.cards[0].history, 1, "both versions are kept");
+    assert_eq!(view.cards[0].history.len(), 1, "both versions are kept");
     // A newer version doesn't hide the conflict between the older two.
     store
         .add(&found(&keys, &person(1, 200, "C")), Source::Webcam)
@@ -122,6 +122,22 @@ fn same_id_same_time_different_content_is_duplicate_conflict() {
     let view = store.view(&keys).unwrap();
     assert_eq!(view.cards[0].current, person(1, 200, "C"));
     assert_eq!(view.cards[0].conflicts, vec![Conflict::DuplicateId]);
+}
+
+#[test]
+fn scanning_again_repairs_a_damaged_file() {
+    let (_d, op, keys) = setup();
+    let store = CardStore::new(&op);
+    let f = found(&keys, &person(1, 100, "A"));
+    store.add(&f, Source::Webcam).unwrap();
+    for entry in std::fs::read_dir(op.root.join("cards")).unwrap() {
+        std::fs::write(entry.unwrap().path(), "{").unwrap();
+    }
+    store.add(&f, Source::Photo("again.jpg".into())).unwrap();
+    let view = store.view(&keys).unwrap();
+    assert!(view.unreadable.is_empty());
+    assert_eq!(view.cards[0].current, person(1, 100, "A"));
+    assert_eq!(view.cards[0].sightings.len(), 1);
 }
 
 #[test]

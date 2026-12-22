@@ -88,7 +88,12 @@ impl Record {
     pub fn stamp(&mut self, issuer: &str) -> crate::Result<()> {
         let (id, now) = (new_card_id()?, now_min());
         match self {
-            Self::Person(p) => (p.card_id, p.issued_min, p.issuer) = (id, now, issuer.into()),
+            Self::Person(p) => {
+                (p.card_id, p.issued_min, p.issuer) = (id, now, issuer.into());
+                if let Some(t) = p.triage.as_mut().filter(|t| t.at_min == 0) {
+                    t.at_min = now;
+                }
+            }
             Self::Household(h) => (h.card_id, h.issued_min, h.issuer) = (id, now, issuer.into()),
         }
         Ok(())

@@ -2,7 +2,8 @@
 import { download, post } from './api.js';
 
 const $ = (id) => document.getElementById(id);
-const NEEDS = ['Water', 'Food', 'Medicine', 'Insulin', 'Dialysis', 'Oxygen', 'Baby supplies', 'Shelter', 'Mobility aid', 'Other'];
+/** The bits of a household's needs, lowest first. */
+export const NEEDS = ['Water', 'Food', 'Medicine', 'Insulin', 'Dialysis', 'Oxygen', 'Baby supplies', 'Shelter', 'Mobility aid', 'Other'];
 const num = (id) => ($(id).value === '' ? null : Number($(id).value));
 const text = (id) => $(id).value.trim();
 

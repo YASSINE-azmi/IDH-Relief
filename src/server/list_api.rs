@@ -1,7 +1,7 @@
 //! The scanned-card list.
 
 use super::{AppState, lock};
-use crate::card::Record;
+use crate::card::{CardKind, Record, short_id};
 use crate::store::{CardStore, Entry};
 use crate::{Error, Result};
 use axum::Json;
@@ -29,25 +29,38 @@ fn image_png(r: &Record) -> Option<String> {
     Some(B64.encode(png))
 }
 
-fn entry_json(e: &Entry) -> Value {
-    let mut record = serde_json::to_value(&e.current).unwrap_or(Value::Null);
-    // The image travels as a PNG, not as its compressed bytes.
-    for body in record
-        .as_object_mut()
-        .into_iter()
-        .flat_map(|o| o.values_mut())
-    {
-        if let Some(obj) = body.as_object_mut() {
-            obj.remove("image");
+/// One version of a card. The image travels as a PNG, not as its compressed
+/// bytes, and links to other cards as short ids (64-bit numbers lose digits
+/// in JavaScript).
+fn version_json(r: &Record) -> Value {
+    let mut record = serde_json::to_value(r).unwrap_or(Value::Null);
+    match r {
+        Record::Person(p) => {
+            if let Some(obj) = record["Person"].as_object_mut() {
+                obj.remove("image");
+            }
+            record["Person"]["household_id"] =
+                json!(p.household_id.map(|id| short_id(CardKind::Household, id)));
+        }
+        Record::Household(h) => {
+            for (i, m) in h.members.iter().enumerate() {
+                record["Household"]["members"][i]["person_id"] =
+                    json!(m.person_id.map(|id| short_id(CardKind::Person, id)));
+            }
         }
     }
+    json!({ "record": record, "image_png_b64": image_png(r) })
+}
+
+fn entry_json(e: &Entry) -> Value {
+    let current = version_json(&e.current);
     json!({
         "kind": e.kind,
         "card_id": e.card_id.to_string(),
         "short_id": e.short_id,
-        "record": record,
-        "image_png_b64": image_png(&e.current),
-        "history": e.history,
+        "record": current["record"],
+        "image_png_b64": current["image_png_b64"],
+        "history": e.history.iter().map(version_json).collect::<Vec<_>>(),
         "sightings": e.sightings,
         "conflicts": e.conflicts,
     })

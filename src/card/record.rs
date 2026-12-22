@@ -34,7 +34,8 @@ pub enum TriageCategory {
 pub struct Triage {
     /// The category.
     pub category: TriageCategory,
-    /// When it was assessed, in minutes since 2026-01-01 UTC.
+    /// When it was assessed, in minutes since 2026-01-01 UTC. Issuing a card
+    /// sets a zero to the issue time.
     pub at_min: u32,
     /// A short note.
     pub note: String,

@@ -61,8 +61,8 @@ pub struct Entry {
     pub short_id: String,
     /// The newest version.
     pub current: Record,
-    /// Older versions kept.
-    pub history: usize,
+    /// The other versions, newest first.
+    pub history: Vec<Record>,
     /// Every scan of every version, oldest first.
     pub sightings: Vec<Sighting>,
     /// Problems to look at.
@@ -155,12 +155,11 @@ impl CardStore {
     }
 
     /// Adds a scanned card. Scanning the same envelope again only adds a
-    /// sighting.
+    /// sighting; if its file was damaged, this repairs it.
     ///
     /// # Errors
     ///
-    /// [`Error::Io`] if the file can't be written, or [`Error::InvalidInput`]
-    /// if an existing file is damaged.
+    /// [`Error::Io`] if the file can't be read or written.
     pub fn add(&self, found: &Found, source: Source) -> Result<()> {
         std::fs::create_dir_all(&self.dir)?;
         let hash = crate::crypto::sha256_hex(&found.envelope_bytes);
@@ -170,14 +169,14 @@ impl CardStore {
         let _guard = WRITE
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut stored = match std::fs::read_to_string(&path) {
-            Ok(t) => serde_json::from_str(&t)
-                .map_err(|e| Error::InvalidInput(format!("{}: {e}", path.display())))?,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Stored {
-                envelope_b64: B64.encode(&found.envelope_bytes),
-                sightings: Vec::new(),
-            },
+        let existing: Option<Stored> = match std::fs::read(&path) {
+            Ok(bytes) => serde_json::from_slice(&bytes).ok(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => return Err(e.into()),
+        };
+        let mut stored = Stored {
+            envelope_b64: B64.encode(&found.envelope_bytes),
+            sightings: existing.map_or_else(Vec::new, |s| s.sightings),
         };
         stored.sightings.push(Sighting {
             at_unix: unix(std::time::SystemTime::now()),
@@ -288,12 +287,15 @@ impl CardStore {
             }
             let mut sightings: Vec<Sighting> = merged.iter().flat_map(|(_, s)| s.clone()).collect();
             sightings.sort_by_key(|s| s.at_unix);
-            let current = merged[0].0.clone();
+            let mut records = merged.into_iter().map(|(r, _)| r);
+            let Some(current) = records.next() else {
+                continue; // a group always has a version
+            };
             view.cards.push(Entry {
                 kind: current.kind(),
                 card_id: current.card_id(),
                 short_id: short_id(current.kind(), current.card_id()),
-                history: merged.len() - 1,
+                history: records.collect(),
                 current,
                 sightings,
                 conflicts,

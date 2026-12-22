@@ -45,7 +45,11 @@ try {
 }
 if (conn.dataset.ok === 'true') {
   const scanPanel = document.getElementById('panel-scan');
-  const backend = createHttpBackend((summary) => {
+  const clearResults = () => {
+    scanPanel.querySelector('.results').replaceChildren();
+    list.showFailures(null);
+  };
+  const backend = createHttpBackend(clearResults, (summary) => {
     list.showFailures(summary);
     list.reload();
   });
@@ -58,7 +62,7 @@ if (conn.dataset.ok === 'true') {
   mountLab(document.getElementById('panel-lab'), backend);
   await mountOperation((status) => {
     // Locking takes everything that was decrypted off the screen.
-    if (!status.unlocked) scanPanel.querySelector('.results').replaceChildren();
+    if (!status.unlocked) clearResults();
     list.reload();
   });
 }

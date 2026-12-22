@@ -1,5 +1,6 @@
 // The scanned-card list: merged cards, conflicts and unreadable cards.
 import { api, post } from './api.js';
+import { NEEDS } from './cards.js';
 
 const el = (tag, props = {}, ...kids) => {
   const e = Object.assign(document.createElement(tag), props);
@@ -7,19 +8,33 @@ const el = (tag, props = {}, ...kids) => {
   return e;
 };
 const when = (unix) => new Date(unix * 1000).toLocaleString();
+const EPOCH = Date.UTC(2026, 0, 1) / 1000; // record times are minutes since then
+const issued = (min) => when(EPOCH + min * 60);
+
+function member(m) {
+  const facts = [m.age ?? null, m.group, m.person_id].filter((x) => x != null);
+  return `${m.name} (${facts.join(', ')})`;
+}
 
 function fields(record) {
   const [kind, r] = Object.entries(record)[0];
   const rows = kind === 'Person'
-    ? [['Name', r.name], ['Age', r.age ?? r.birth_year ?? ''], ['Group', r.group], ['Sex', r.sex ?? ''], ['Blood type', r.blood_type ?? ''],
+    ? [['Name', r.name], ['Age', r.age], ['Born', r.birth_year], ['Group', r.group], ['Sex', r.sex ?? ''], ['Blood type', r.blood_type ?? ''],
        ['Allergies', r.allergies], ['Conditions', r.conditions], ['Medications', r.medications],
-       ['Triage', r.triage ? `${r.triage.category}${r.triage.note ? ` — ${r.triage.note}` : ''}` : ''],
-       ["Relative's phone", r.relative_phone], ['Note', r.note], ['Issued by', r.issuer]]
+       ['Triage', r.triage ? `${r.triage.category}${r.triage.note ? ` — ${r.triage.note}` : ''} (${issued(r.triage.at_min)})` : ''],
+       ['Household card', r.household_id], ["Relative's phone", r.relative_phone], ['Note', r.note], ['Issued', issued(r.issued_min)], ['Issued by', r.issuer]]
     : [['Location', r.location_hint], ['GPS', r.gps ? r.gps.join(', ') : ''],
-       ['Members', r.members.map((m) => `${m.name}${m.age != null ? ` (${m.age})` : ''}`).join('; ')],
+       ['Members', r.members.map(member).join('; ')],
+       ['Needs', NEEDS.filter((_, i) => r.needs & (1 << i)).join(', ') || 'none recorded'],
        ['Injured (minor / serious / critical)', r.injured.join(' / ')], ['Trapped', r.trapped],
-       ['Contact phone', r.contact_phone], ['Note', r.note], ['Issued by', r.issuer]];
+       ['Contact phone', r.contact_phone], ['Note', r.note], ['Issued', issued(r.issued_min)], ['Issued by', r.issuer]];
   return el('dl', { className: 'report' }, ...rows.filter(([, v]) => v !== '' && v != null).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: String(v) })]));
+}
+
+/** One version of a card: its image and fields. */
+function version(v) {
+  const image = v.image_png_b64 ? [el('img', { src: `data:image/png;base64,${v.image_png_b64}`, alt: 'Image stored on the card', className: 'pixel' })] : [];
+  return [...image, fields(v.record)];
 }
 
 function title(card) {
@@ -51,12 +66,14 @@ export function mountList(root) {
     const kids = [el('h2', { textContent: `${card.short_id} · ${title(card)}` })];
     for (const c of card.conflicts) {
       kids.push(el('p', { className: 'warn', textContent: c === 'DuplicateId'
-        ? 'Duplicate id: another card has the same id and issue time but different content. Check both.'
+        ? 'Duplicate id: another card has the same id and issue time but different content. Compare the versions below.'
         : `Location conflict: versions are ${Math.round(c.Location.meters)} m apart.` }));
     }
-    if (card.image_png_b64) kids.push(el('img', { src: `data:image/png;base64,${card.image_png_b64}`, alt: 'Image stored on the card', className: 'pixel' }));
-    kids.push(fields(card.record));
-    kids.push(el('p', { className: 'hint', textContent: `${card.history} older version(s). Seen ${card.sightings.length} time(s): ${card.sightings.map((s) => `${when(s.at_unix)} (${s.source === 'Webcam' ? 'webcam' : s.source.Photo})`).join(', ')}` }));
+    kids.push(...version(card));
+    if (card.history.length) {
+      kids.push(el('details', { open: card.conflicts.length > 0 }, el('summary', { textContent: `${card.history.length} other version(s)` }), ...card.history.flatMap(version)));
+    }
+    kids.push(el('p', { className: 'hint', textContent: `Seen ${card.sightings.length} time(s): ${card.sightings.map((s) => `${when(s.at_unix)} (${s.source === 'Webcam' ? 'webcam' : s.source.Photo})`).join(', ')}` }));
     detail.replaceChildren(...kids);
     detail.scrollIntoView({ block: 'nearest' });
   }
@@ -110,9 +127,10 @@ export function mountList(root) {
   });
   return {
     reload: load,
-    /** Lists the photos of the last upload that gave no card, and why. */
+    /** Lists the photos of the last upload that gave no card, and why; `null` clears it. */
     showFailures(r) {
-      failures.hidden = r.failures.length === 0;
+      failures.hidden = !r?.failures.length;
+      if (failures.hidden) return;
       failures.replaceChildren(
         el('h2', {}, 'Photos to check'),
         el('p', { className: 'hint', textContent: `${r.photos} photo(s) scanned: ${r.found.length} card(s) found, ${r.failures.length} problem(s).` }),

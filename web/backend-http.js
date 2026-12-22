@@ -26,10 +26,10 @@ function report(found, ms) {
 const reports = (r) => r.found.map((f) => report(f, r.ms));
 
 /**
- * `onScan` gets the server's summary after every photo upload, and after a
+ * `onStart` runs when a photo upload begins. `onScan` gets the server's summary after every photo upload, and after a
  * webcam frame that held a card.
  */
-export function createHttpBackend(onScan) {
+export function createHttpBackend(onStart, onScan) {
   return {
     caps: { maxTrials: 500, maxTrialsHighVersion: 500, defaultVersion: 40 },
     encode: (input, version, ecc) => post('/api/lab/encode', { input, version, ecc }),
@@ -54,6 +54,7 @@ export function createHttpBackend(onScan) {
       return reports(r);
     },
     async decodeFiles(files) {
+      onStart();
       const form = new FormData();
       for (const f of files) form.append('photos', f, f.name);
       const r = await api('/api/scan/photos', { method: 'POST', body: form });
