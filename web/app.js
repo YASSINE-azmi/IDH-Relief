@@ -1,5 +1,7 @@
 import { api, token } from './api.js';
+import { createHttpBackend } from './backend-http.js';
 import { mountCards } from './cards.js';
+import { mountScanner } from './shared/scanner.js';
 import { mountOperation } from './operation.js';
 
 // Tabs: selection follows focus; arrow keys, Home and End move between tabs.
@@ -37,6 +39,9 @@ try {
   conn.dataset.ok = 'false';
 }
 if (conn.dataset.ok === 'true') {
+  const backend = createHttpBackend();
   mountCards();
+  document.getElementById('panel-scan').replaceChildren();
+  mountScanner(document.getElementById('panel-scan'), backend);
   await mountOperation();
 }

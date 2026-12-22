@@ -16,6 +16,7 @@ mod error;
 pub mod keys;
 pub mod operation;
 pub mod pdf;
+pub mod scan;
 pub mod server;
 pub mod studio;
 
@@ -42,9 +43,9 @@ pub fn run(args: cli::Args) -> Result<()> {
             tier,
             out,
         }) => make_card_cmd(&operation, &record, image.as_deref(), &tier, &out),
-        Some(cli::Command::Scan { .. } | cli::Command::Read { .. } | cli::Command::Lab { .. }) => {
-            Err(not_yet())
-        }
+        Some(cli::Command::Scan { operation, photos }) => scan_cmd(&operation, &photos),
+        Some(cli::Command::Read { operation, photo }) => read_cmd(&operation, &photo),
+        Some(cli::Command::Lab { .. }) => Err(not_yet()),
     }
 }
 
@@ -55,21 +56,25 @@ fn serve(folder: &std::path::Path, port: u16, open_browser: bool) -> Result<()> 
     tokio::runtime::Runtime::new()?.block_on(server::serve(op, port, open_browser))
 }
 
+/// The passphrase from `IDH_RELIEF_PASSPHRASE`, or the first line of stdin
+/// after printing `prompt`.
+fn read_passphrase(prompt: &str) -> Result<String> {
+    if let Ok(p) = std::env::var("IDH_RELIEF_PASSPHRASE") {
+        return Ok(p);
+    }
+    eprintln!("{prompt} (typed text is shown):");
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line)?;
+    Ok(line.trim_end_matches(['\r', '\n']).to_owned())
+}
+
 /// Creates the operation's keys, reading the passphrase from the
 /// `IDH_RELIEF_PASSPHRASE` environment variable or the first line of stdin.
 fn keygen(folder: &std::path::Path) -> Result<()> {
     let mut op = open_or_create(folder)?;
-    let passphrase = match std::env::var("IDH_RELIEF_PASSPHRASE") {
-        Ok(p) => p,
-        Err(_) => {
-            eprintln!(
-                "Passphrase for the private key, at least 8 characters (typed text is shown; it can't be recovered if lost):"
-            );
-            let mut line = String::new();
-            std::io::stdin().read_line(&mut line)?;
-            line.trim_end_matches(['\r', '\n']).to_owned()
-        }
-    };
+    let passphrase = read_passphrase(
+        "Passphrase for the private key, at least 8 characters; it can't be recovered if lost",
+    )?;
     let pk = keys::create_keys(&mut op, &passphrase)?;
     println!("Keys created. Public key: {}", pk.to_b64());
     Ok(())
@@ -115,6 +120,43 @@ fn make_card_cmd(
     if let Some(s) = r.suggestion {
         println!("The image didn't fit: {s:?}");
     }
+    Ok(())
+}
+
+/// Scans photos and prints what was found.
+fn scan_cmd(_folder: &std::path::Path, photos: &[std::path::PathBuf]) -> Result<()> {
+    let summary = scan::scan_files(photos);
+    println!(
+        "{} photo(s): {} card(s) found, {} failure(s)",
+        summary.photos,
+        summary.found.len(),
+        summary.failures.len()
+    );
+    for f in &summary.found {
+        println!(
+            "  {:?} card, {:?} tier, version {}",
+            f.envelope.kind, f.envelope.tier, f.version
+        );
+    }
+    for (photo, why) in &summary.failures {
+        println!("  {photo}: {why}");
+    }
+    Ok(())
+}
+
+/// Reads the first card in a photo, unlocks the keys and prints the record
+/// as JSON (to the terminal only; nothing is written to disk).
+fn read_cmd(folder: &std::path::Path, photo: &std::path::Path) -> Result<()> {
+    let op = operation::Operation::open(folder)?;
+    let found = scan::decode_photo_bytes(&std::fs::read(photo)?)?
+        .into_iter()
+        .find_map(std::result::Result::ok)
+        .ok_or_else(|| Error::NotFound(format!("no IDH Relief card in {}", photo.display())))?;
+    let unlocked = keys::unlock(&op, &read_passphrase("Passphrase")?)?;
+    let record = card::Record::from_bytes(&unlocked.open(&found.envelope.sealed)?)?;
+    let json =
+        serde_json::to_string_pretty(&record).map_err(|e| Error::InvalidInput(e.to_string()))?;
+    println!("{json}");
     Ok(())
 }
 

@@ -1,0 +1,123 @@
+//! Reading cards from photos and webcam frames.
+
+use crate::card::Envelope;
+use crate::studio::decode_limited;
+use crate::{Error, Result};
+use idh_smc::{EccLevel, LumaView, Point, decode_photo};
+use std::path::PathBuf;
+
+/// A card found in a photo. The record is still sealed.
+#[derive(Debug, Clone)]
+pub struct Found {
+    /// The parsed envelope.
+    pub envelope: Envelope,
+    /// The envelope's bytes, exactly as read from the code.
+    pub envelope_bytes: Vec<u8>,
+    /// The code's corners in the photo.
+    pub corners: [Point; 4],
+    /// The code's version.
+    pub version: u8,
+    /// The code's error-correction level.
+    pub ecc: EccLevel,
+    /// Symbols the error correction repaired.
+    pub corrected: usize,
+    /// Symbols that were unreadable and restored.
+    pub erasures: usize,
+}
+
+/// What a batch scan found.
+#[derive(Debug, Clone, Default)]
+pub struct ScanSummary {
+    /// Photos read.
+    pub photos: usize,
+    /// Cards found.
+    pub found: Vec<Found>,
+    /// Photos or codes that failed, with the reason: (photo name, reason).
+    pub failures: Vec<(String, String)>,
+}
+
+/// Every code in a PNG or JPEG photo: a [`Found`] card, or why a code isn't
+/// one (for example a code from another app).
+///
+/// # Errors
+///
+/// [`Error::InvalidInput`] if the bytes aren't a supported image or the image
+/// is too large.
+pub fn decode_photo_bytes(bytes: &[u8]) -> Result<Vec<std::result::Result<Found, String>>> {
+    let gray = decode_limited(bytes)?.to_luma8();
+    let view = LumaView::new(gray.width(), gray.height(), gray.as_raw())?;
+    let detections = decode_photo(&view)?;
+    Ok(detections
+        .into_iter()
+        .map(|d| {
+            let payload = d.decoded.payload;
+            match Envelope::parse(&payload) {
+                Ok(envelope) => Ok(Found {
+                    envelope,
+                    envelope_bytes: payload,
+                    corners: d.corners,
+                    version: d.decoded.version.number(),
+                    ecc: d.decoded.ecc,
+                    corrected: d.decoded.corrected_symbols,
+                    erasures: d.decoded.erasures,
+                }),
+                Err(Error::NotACard) => Err("not an IDH Relief card".into()),
+                Err(e) => Err(e.to_string()),
+            }
+        })
+        .collect())
+}
+
+/// Scans photo bytes under a name, adding what it finds to `summary`.
+pub fn scan_bytes(name: &str, bytes: &[u8], summary: &mut ScanSummary) {
+    summary.photos += 1;
+    match decode_photo_bytes(bytes) {
+        Ok(results) if results.is_empty() => {
+            summary.failures.push((name.into(), "no code found".into()));
+        }
+        Ok(results) => {
+            for r in results {
+                match r {
+                    Ok(found) => summary.found.push(found),
+                    Err(why) => summary.failures.push((name.into(), why)),
+                }
+            }
+        }
+        Err(e) => summary.failures.push((name.into(), e.to_string())),
+    }
+}
+
+/// Scans photos from disk, in parallel when the `parallel` feature is on.
+#[must_use]
+pub fn scan_files(paths: &[PathBuf]) -> ScanSummary {
+    let one = |p: &PathBuf| {
+        let mut s = ScanSummary::default();
+        let name = p.file_name().map_or_else(
+            || p.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        match std::fs::read(p) {
+            Ok(bytes) => scan_bytes(&name, &bytes, &mut s),
+            Err(e) => {
+                s.photos = 1;
+                s.failures.push((name, e.to_string()));
+            }
+        }
+        s
+    };
+    #[cfg(feature = "parallel")]
+    let parts: Vec<ScanSummary> = {
+        use rayon::prelude::*;
+        paths.par_iter().map(one).collect()
+    };
+    #[cfg(not(feature = "parallel"))]
+    let parts: Vec<ScanSummary> = paths.iter().map(one).collect();
+    parts
+        .into_iter()
+        .fold(ScanSummary::default(), |mut acc, s| {
+            acc.photos += s.photos;
+            acc.found.extend(s.found);
+            acc.failures.extend(s.failures);
+            acc
+        })
+}

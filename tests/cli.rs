@@ -68,3 +68,43 @@ fn make_card_writes_pdf() {
     assert!(std::fs::read(&out_pdf).unwrap().starts_with(b"%PDF"));
     assert!(String::from_utf8_lossy(&out.stdout).contains("H-"));
 }
+
+#[test]
+fn read_prints_the_record_after_unlock() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = env!("CARGO_BIN_EXE_idh-relief");
+    let run = |args: &[&str]| {
+        Command::new(bin)
+            .args(args)
+            .env("IDH_RELIEF_PASSPHRASE", "correct horse")
+            .output()
+            .unwrap()
+    };
+    let op = dir.path().to_str().unwrap();
+    assert!(run(&["keygen", "--operation", op]).status.success());
+    let operation = idh_relief::operation::Operation::open(dir.path()).unwrap();
+    let pk = idh_relief::keys::public_key(&operation).unwrap().unwrap();
+    let record = idh_relief::card::Record::Person(idh_relief::card::PersonRecord {
+        card_id: 1,
+        name: "Yusuf".into(),
+        ..Default::default()
+    });
+    let card = idh_relief::card::build_card(record, None, idh_relief::card::Tier::Standard, &pk)
+        .unwrap()
+        .card;
+    let pic = card.matrix.render(&idh_smc::RenderOptions::default());
+    let photo = dir.path().join("card.png");
+    image::GrayImage::from_raw(pic.width, pic.height, pic.data)
+        .unwrap()
+        .save(&photo)
+        .unwrap();
+    let out = run(&["read", "--operation", op, photo.to_str().unwrap()]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(String::from_utf8_lossy(&out.stdout).contains("\"Yusuf\""));
+    let out = run(&["scan", "--operation", op, photo.to_str().unwrap()]);
+    assert!(String::from_utf8_lossy(&out.stdout).contains("1 card(s) found"));
+}

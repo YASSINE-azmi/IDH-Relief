@@ -1,0 +1,39 @@
+// The app's backend for the shared scanner and lab modules: everything runs
+// natively on this laptop, behind the local API.
+import { api } from './api.js';
+
+const utf8b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+
+/** A found card in the shape the shared scanner shows. */
+function report(found, ms) {
+  const label = found.short_id
+    ? `${found.short_id} — ${found.kind} card, ${found.tier} tier`
+    : `${found.kind} card, ${found.tier} tier — sealed: unlock the keys to read it`;
+  return {
+    kind: 'bytes',
+    payload_sha256: found.envelope_sha256,
+    version: found.version,
+    ecc: found.ecc,
+    corrected: found.corrected,
+    erasures: found.erasures,
+    ms,
+    image: null,
+    bytes_b64: utf8b64(found.detail ? `${label}\n${found.detail}` : label),
+  };
+}
+
+const reports = (r) => r.found.map((f) => report(f, r.ms));
+
+export function createHttpBackend() {
+  return {
+    caps: { maxTrials: 500, maxTrialsHighVersion: 500, defaultVersion: 40 },
+    async decodeFrame(blob) {
+      return reports(await api('/api/scan/frame', { method: 'POST', headers: { 'Content-Type': blob.type || 'image/jpeg' }, body: blob }));
+    },
+    async decodeFiles(files) {
+      const form = new FormData();
+      for (const f of files) form.append('photos', f, f.name);
+      return reports(await api('/api/scan/photos', { method: 'POST', body: form }));
+    },
+  };
+}

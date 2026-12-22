@@ -29,6 +29,11 @@ pub struct MadeCard {
 /// [`Error::InvalidInput`] if the bytes aren't a supported image or the
 /// image is too large.
 pub fn load_image(bytes: &[u8]) -> Result<RgbImage> {
+    Ok(decode_limited(bytes)?.to_rgb8())
+}
+
+/// Decodes a PNG or JPEG within the size limits of [`load_image`].
+pub(crate) fn decode_limited(bytes: &[u8]) -> Result<image::DynamicImage> {
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|e| Error::InvalidInput(format!("image: {e}")))?;
@@ -37,10 +42,9 @@ pub fn load_image(bytes: &[u8]) -> Result<RgbImage> {
     limits.max_image_height = Some(MAX_IMAGE_SIDE);
     limits.max_alloc = Some(MAX_IMAGE_ALLOC);
     reader.limits(limits);
-    Ok(reader
+    reader
         .decode()
-        .map_err(|e| Error::InvalidInput(format!("image: {e}")))?
-        .to_rgb8())
+        .map_err(|e| Error::InvalidInput(format!("image: {e}")))
 }
 
 /// Makes a card in `op`: stamps the record with a new id, the time and the

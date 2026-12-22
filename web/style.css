@@ -47,3 +47,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 fieldset { border: 1px solid var(--line); border-radius: 6px; margin-block: 0.75rem; }
 textarea { width: 100%; box-sizing: border-box; }
 img.pixel { image-rendering: pixelated; max-width: min(100%, 24rem); background: #fff; }
+
+.results .found { border-block-start: 1px solid var(--line); padding-block: 0.5rem; }
+.found pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.meta, .hash { color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+video { max-width: 100%; }

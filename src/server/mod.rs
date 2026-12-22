@@ -3,6 +3,7 @@
 mod assets;
 mod cards_api;
 mod keys_api;
+mod scan_api;
 mod security;
 
 use crate::keys::UnlockedKeys;
@@ -59,6 +60,14 @@ pub fn router(state: AppState) -> Router {
             post(cards_api::create).layer(axum::extract::DefaultBodyLimit::max(16 << 20)),
         )
         .route("/api/cards/{file}", get(cards_api::pdf))
+        .route(
+            "/api/scan/photos",
+            post(scan_api::photos).layer(axum::extract::DefaultBodyLimit::max(64 << 20)),
+        )
+        .route(
+            "/api/scan/frame",
+            post(scan_api::frame).layer(axum::extract::DefaultBodyLimit::max(8 << 20)),
+        )
         .fallback(assets::serve)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
