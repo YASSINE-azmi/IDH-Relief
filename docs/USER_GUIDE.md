@@ -23,7 +23,7 @@ Back up this folder. Without `private.key` and its passphrase, nobody can read t
 
 ## Operation and keys
 
-1. On the **Operation** tab, enter the operation's name and the issuer (your team, clinic or shelter). The issuer is printed on every card, in Latin letters only: other letters print as question marks, although the sealed record keeps them.
+1. On the **Operation** tab, enter the operation's name and the issuer (your team, clinic or shelter), and select **Save**. The issuer is printed on every card made from then on. Only Western European letters (such as é, ñ and ü) can be printed: others, such as Turkish ş, Polish ł or non-Latin scripts, print as question marks, although the sealed record keeps them.
 2. Choose a passphrase of at least 8 characters and create the keys. **It can't be recovered**: write it down and store it apart from the laptop.
 3. **Unlock** the keys to read cards, and **Lock** them when you step away. The keys are also locked when the program stops. Making cards needs only the public key, so it works while locked.
 
@@ -70,7 +70,7 @@ On the **Scan** tab, either:
 The scanned cards are stored sealed, even while the keys are locked. Unlock the keys to read them:
 
 - A card scanned several times is listed once, with each time it was seen.
-- Cards that share an id are listed together, the newest first. Cards made with this version always get their own id, so treat a shared id with suspicion.
+- Cards that share an id are listed together, the newest first. Cards made with this version always get their own id, so treat a shared id with suspicion: a forged card with a later issue time is shown as the newest, without a warning.
 - **Duplicate id** means two different cards have the same id and issue time. Both are shown: compare them, because one may be a forgery.
 - **Location conflict** means household cards that share an id give positions more than 100 m apart.
 - **Unreadable cards** were made for another operation's key, or were changed.
