@@ -88,7 +88,16 @@
             <label class="field"><span>Longitude</span><input id="h-lon" type="number" step="any" min="-180" max="180"></label>
             <label class="field"><span>Contact phone</span><input id="h-phone" maxlength="30"></label>
           </div>
-          <label class="field"><span>Members, one per line: name, age, group (Adult, Child or Elderly). Age and group can be left out.</span><textarea id="h-members" rows="3"></textarea></label>
+          <div id="h-members"></div>
+          <template id="h-member">
+            <div class="row" role="group" aria-label="Member">
+              <label class="field"><span>Member's name</span><input required pattern=".*\S.*" title="Write Unknown if you don't know the name" maxlength="80"></label>
+              <label class="field"><span>Age (optional)</span><input type="number" min="0" max="130"></label>
+              <label class="field"><span>Group</span><select><option value="">By age (under 18: Child)</option><option>Adult</option><option>Child</option><option>Elderly</option></select></label>
+              <button type="button">Remove member</button>
+            </div>
+          </template>
+          <button type="button" id="h-add-member">Add member</button>
           <div class="row">
             <label class="field"><span>Injured: minor</span><input id="h-minor" type="number" min="0" max="255" value="0"></label>
             <label class="field"><span>serious</span><input id="h-serious" type="number" min="0" max="255" value="0"></label>

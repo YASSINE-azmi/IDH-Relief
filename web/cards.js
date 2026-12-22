@@ -13,7 +13,6 @@ function base64(bytes) {
   return btoa(s);
 }
 
-const GROUPS = ['Adult', 'Child', 'Elderly'];
 /** The group when none was chosen. */
 const groupByAge = (age) => (age !== null && age < 18 ? 'Child' : 'Adult');
 
@@ -37,26 +36,27 @@ function personRecord() {
   };
 }
 
-/**
- * A member from a line `name, age, group`, where age and group may be left
- * out. Anything else is an error: a guess would be sealed on the card unseen.
- */
-function member(line) {
-  const fail = (why) => { throw new Error(`Members, line “${line}”: ${why}`); };
-  const [name, ...rest] = line.split(',').map((p) => p.trim());
-  if (!name) fail('the name is missing (write Unknown if you don\'t know it).');
-  if (rest.length > 2) fail('use at most two commas: name, age, group.');
-  const groupOf = (s) => GROUPS.find((g) => g.toLowerCase() === s.toLowerCase());
-  // `Leila, Child`: the age may be left out without its comma.
-  const [age, group] = rest.length === 1 && groupOf(rest[0]) ? ['', rest[0]] : [rest[0] ?? '', rest[1] ?? ''];
-  if (age && !(/^\d{1,3}$/.test(age) && Number(age) <= 130)) fail(`the age “${age}” must be a whole number of years, up to 130.`);
-  if (group && !groupOf(group)) fail(`the group “${group}” must be Adult, Child or Elderly.`);
-  const years = age ? Number(age) : null;
-  return { name, age: years, group: groupOf(group) ?? groupByAge(years), person_id: null };
+/** Adds an empty member row and puts the cursor in its name. */
+function addMember() {
+  const row = $('h-member').content.firstElementChild.cloneNode(true);
+  row.querySelector('button').addEventListener('click', () => {
+    row.remove();
+    $('h-add-member').focus();
+  });
+  $('h-members').append(row);
+  row.querySelector('input').focus();
+}
+
+/** The members, one per row. The browser has checked the fields. */
+function members() {
+  return [...$('h-members').children].map((row) => {
+    const [name, age, group] = [...row.querySelectorAll('input, select')].map((f) => f.value.trim());
+    const years = age === '' ? null : Number(age);
+    return { name, age: years, group: group || groupByAge(years), person_id: null };
+  });
 }
 
 function householdRecord() {
-  const members = $('h-members').value.split('\n').map((l) => l.trim()).filter(Boolean).map(member);
   const needs = [...document.querySelectorAll('#h-needs input')].reduce((acc, c, i) => acc | (c.checked ? 1 << i : 0), 0);
   const lat = num('h-lat');
   const lon = num('h-lon');
@@ -65,7 +65,7 @@ function householdRecord() {
     Household: {
       location_hint: text('h-location'),
       gps: lat !== null && lon !== null ? [lat, lon] : null,
-      members,
+      members: members(),
       injured: [num('h-minor') ?? 0, num('h-serious') ?? 0, num('h-critical') ?? 0],
       trapped: num('h-trapped') ?? 0,
       needs,
@@ -88,10 +88,16 @@ export function mountCards() {
       $(id).hidden = $(id).disabled = $('c-kind').value !== kind;
     }
   });
+  $('h-add-member').addEventListener('click', addMember);
+
+  // While a card fails, the last one's PDF must not be taken for it.
+  const hideLast = () => { $('c-result').hidden = true; };
+  $('card-form').addEventListener('invalid', hideLast, true);
 
   let lastId = '';
   $('card-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    hideLast();
     const status = $('c-status');
     const button = e.target.querySelector('button[type="submit"]');
     const file = $('c-image').files[0];
