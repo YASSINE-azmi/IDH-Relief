@@ -63,6 +63,11 @@ The [user guide](docs/USER_GUIDE.md) covers printing, photographing, several lap
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — engineering decisions
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — how to build, test and contribute
 
+## Credits
+
+- **Development:** [Yassine Azmi](https://github.com/YASSINE-azmi), developer of this app
+- **Research:** [Mouaad Idoufkir](https://www.linkedin.com/in/mouaad-z4/), author of the paper *Deterministic High-Density Spatial Matrix Coding: A Paradigm Shift in Offline Visual Data Storage and Physical-to-Digital Asset Preservation* ([research post on LinkedIn](https://lnkd.in/p/eUtDNQvK)), which the `idh-smc` code format in this app is based on
+
 ## License
 
 Licensed under either of
