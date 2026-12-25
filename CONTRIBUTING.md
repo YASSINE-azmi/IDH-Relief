@@ -1,13 +1,8 @@
 # Contributing
 
-## Layout
+## The code format
 
-Until `idh-smc` 0.1 is on crates.io, the app depends on the crate by path: clone both repositories side by side.
-
-```text
-<dir>/IDH-SMC      https://github.com/YASSINE-azmi/IDH-SMC
-<dir>/IDH-Relief   this repository
-```
+The codes come from the [`idh-smc`](https://crates.io/crates/idh-smc) crate ([repository](https://github.com/YASSINE-azmi/IDH-SMC)). To try a local change to it, add `--config 'patch.crates-io.idh-smc.path="../IDH-SMC"'` to a cargo command.
 
 ## Checks
 

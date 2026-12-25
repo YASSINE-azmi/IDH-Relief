@@ -1225,6 +1225,8 @@ dependencies = [
 [[package]]
 name = "idh-smc"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3cc57d8995b143915620b7e38700c97b44c0ba6eeab6652b6b427835de7b0a71"
 
 [[package]]
 name = "image"

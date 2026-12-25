@@ -13,10 +13,9 @@ Relief teams, field clinics and shelters make encrypted, print-ready cards that 
 
 ## Install
 
-You need [Rust](https://rustup.rs) 1.85 or newer. Until `idh-smc` is on crates.io, clone both repositories side by side:
+You need [Rust](https://rustup.rs) 1.85 or newer.
 
 ```sh
-git clone https://github.com/YASSINE-azmi/IDH-SMC
 git clone https://github.com/YASSINE-azmi/IDH-Relief
 cd IDH-Relief
 cargo install --locked --path .

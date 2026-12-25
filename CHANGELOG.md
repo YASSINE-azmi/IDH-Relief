@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- The app uses `idh-smc` 0.1 from crates.io, whose decoder follows bent paper to the edge of the code. One repository is enough to build it.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

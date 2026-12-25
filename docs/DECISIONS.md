@@ -43,3 +43,9 @@ Each entry records a choice made while building IDH Relief and the reason for it
 **Decision:** `idh-smc` isn't on crates.io yet, so the app keeps depending on it by path, and is built with both repositories cloned side by side. When `idh-smc` 0.1 is published, the dependency becomes `idh-smc = { version = "0.1", features = ["simulate"] }` and the extra checkout in CI goes away (D1).
 
 **Rationale:** the crate's first release waits for tests on photos of real prints. The app shouldn't pin an unpublished version, and a copy of the crate inside this repository would drift from the original.
+
+## D8 — `idh-smc` from crates.io (2026-12-25)
+
+**Decision:** the app depends on `idh-smc = "0.1"` from crates.io, and CI checks out this repository only. This replaces D1 and D7.
+
+**Rationale:** the crate's first release passed its tests on photos of real prints, which is what D7 waited for.
