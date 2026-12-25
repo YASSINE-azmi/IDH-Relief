@@ -13,7 +13,9 @@ Relief teams, field clinics and shelters make encrypted, print-ready cards that 
 
 ## Install
 
-You need [Rust](https://rustup.rs) 1.85 or newer.
+**Windows (64-bit):** download the zip file from the [latest release](https://github.com/YASSINE-azmi/IDH-Relief/releases/latest), extract it, open PowerShell in that folder and use `.\idh-relief.exe` in place of `idh-relief` below. The program isn't code-signed, so Windows may show a warning the first time.
+
+**From source, on Windows, Linux or macOS:** you need [Rust](https://rustup.rs) 1.85 or newer.
 
 ```sh
 git clone https://github.com/YASSINE-azmi/IDH-Relief

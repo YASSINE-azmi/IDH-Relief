@@ -4,9 +4,19 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-25
+
+### Added
+
+- A Windows program to download, so Rust is only needed to build from source.
+
 ### Changed
 
 - The app uses `idh-smc` 0.1 from crates.io, whose decoder follows bent paper to the edge of the code. One repository is enough to build it.
+
+### Fixed
+
+- Cards printed on slightly bent paper, and slightly blurred photos, are read more often.
 
 ## [0.1.0] - 2026-12-22
 
