@@ -42,7 +42,7 @@ The [user guide](docs/USER_GUIDE.md) covers printing, photographing, several lap
 - **A card is as current as its issue time, and can't be updated.** When the facts change, make a new card and destroy the old one: the new card gets its own id, and the list shows both without linking them.
 - **The printed issuer supports Western European letters only** (such as é, ñ and ü). Others, such as Turkish ş, Polish ł or non-Latin scripts, print as question marks; the sealed record keeps them.
 - **Phones can't connect to the app.** Take the photo with the phone and copy it to the laptop.
-- **Print and photo results so far come from simulated photos** (tilt, blur, noise, uneven light, dirt, JPEG), not from a printed test set. Scan one printed card before relying on a batch.
+- **Paper tests are few so far:** one printed set, photographed with one phone. Everything else was measured on simulated photos (tilt, blur, noise, uneven light, dirt, JPEG). Scan one printed card before relying on a batch.
 
 ## Security notes
 

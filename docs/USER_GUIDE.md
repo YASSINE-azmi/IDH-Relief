@@ -64,7 +64,7 @@ A card can't be updated. Make a new one, then collect and destroy the old card: 
 
 On the **Scan** tab, either:
 
-- **Upload photos.** You can choose several JPEG or PNG files at once, up to 63 MB together and 8,192 pixels per side. iPhones may save HEIC photos, which can't be read: set the camera to "Most Compatible", or convert them to JPEG. Photos that give no card are listed under **Photos to check** with the reason. Hold the phone above the card so the whole code and its white border fill most of the picture, in focus, without glare. Moderate tilt and some dirt or damage are fine.
+- **Upload photos.** You can choose several JPEG or PNG files at once, up to 63 MB together and 8,192 pixels per side. iPhones may save HEIC photos, which can't be read: set the camera to "Most Compatible", or convert them to JPEG. Photos that give no card are listed under **Photos to check** with the reason. Hold the phone above the card so the whole code and its white border fill most of the picture, in focus, without glare. Copy the original file from the phone; messaging apps shrink photos, and a dense card may then not be readable. Moderate tilt and some dirt or damage are fine.
 - **Start camera.** Hold a Standard card still in front of an autofocus webcam until the code is found. If there is no camera, upload a photo instead.
 
 The scanned cards are stored sealed, even while the keys are locked. Unlock the keys to read them:
